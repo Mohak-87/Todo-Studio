@@ -232,6 +232,12 @@ const DemoZentrale = (() => {
       return { ereignisse: kopie(ereignisse.filter((e) => e.nr > seit)), letzteNr: nr };
     }
     if (pfad === '/api/nachricht') { nachricht(body.text); return { ok: true }; }
+    // Ideen-Wand (web/demo-ideen.js); „Team ansetzen“ und „Bauen“ gehen wie in der Zentrale als Nachricht an MO
+    if (pfad.startsWith('/api/ideen')) {
+      const r = DemoIdeen.aufruf(methode, pfad, body);
+      if (r && r.nachricht) setTimeout(() => nachricht(r.nachricht), 50);
+      return r;
+    }
     // Notizen und Dateien (nur im Speicher dieser Demo)
     if (pfad === '/api/notizen' && methode === 'GET') return kopie({ ideen: demoNotizen.ideen, mentor: demoNotizen.mentor, ideenFehler: '' });
     if (pfad === '/api/notizen/neu') { const i = { art: 'idee', id: 'i' + Date.now(), text: String(body.text || '').trim(), zeit: new Date().toISOString() }; demoNotizen.ideen.unshift(i); return { id: i.id, text: i.text, erstellt: i.zeit }; }

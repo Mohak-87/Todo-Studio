@@ -113,6 +113,7 @@ const Jarvis = (() => {
             if (window.Wolke && Wolke.setzeAktive) Wolke.setzeAktive(j.zustand ? j.zustand.aktiveAgenten : {});
             continue;
           }
+          if (e.art === 'ideen') { window.dispatchEvent(new CustomEvent('mo:ideen')); continue; } // Ideen-Wand auffrischen
           if (e.art === 'veroeffentlichen') { j.umbauSchritt = e.text; umbauLaden(); }
           if (e.art === 'chat' && e.nachricht) nachrichtEmpfangen(e.nachricht);
           else auffrischen = true;

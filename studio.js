@@ -1,4 +1,4 @@
-/* Todo Studio – Todo-Ansichten (Heute, Aufgaben, Termine, Ideen, Mails) und Google-Verbindung.
+/* Todo Studio – Todo-Ansichten (Heute, Aufgaben, Termine, Mails) und Google-Verbindung. Die Ideen-Wand steht in web/ideenwand.js.
    Funktioniert auch, wenn der Laptop (Zentrale) aus ist. */
 'use strict';
 
@@ -9,7 +9,7 @@ const Studio = (() => {
   const inhalt = $('#inhalt');
   const dlg = $('#dialog');
   const dlgForm = $('#dialogInhalt');
-  const TITEL = { heute: 'Heute', aufgaben: 'Aufgaben', termine: 'Termine', ideen: 'Ideen', mails: 'Mails', notizen: 'Notizen', sitzungen: 'Arbeit & Team' };
+  const TITEL = { heute: 'Heute', aufgaben: 'Aufgaben', termine: 'Termine', ideen: 'Ideen-Wand', mails: 'Mails', notizen: 'Notizen', sitzungen: 'Arbeit & Team' };
   const fremdeAnsichten = {};
 
   let cfg = einstellungenLaden();
@@ -127,10 +127,12 @@ const Studio = (() => {
   // ---------- Schublade & Ansichten ----------
   function oeffne(ansicht) {
     z.ansicht = ansicht;
+    document.body.dataset.ansicht = ansicht; // z. B. breite Schublade für die Ideen-Wand
+    document.dispatchEvent(new CustomEvent('studio:ansicht', { detail: ansicht }));
     document.querySelectorAll('#dock button').forEach((b) => b.classList.toggle('aktiv', b.dataset.ansicht === ansicht));
     const schublade = $('#schublade');
     if (ansicht === 'jarvis') { schublade.hidden = true; return; }
-    if (ansicht === 'ideen') z.ideen = null;
+    if (fremdeAnsichten[ansicht] && fremdeAnsichten[ansicht].geoeffnet) fremdeAnsichten[ansicht].geoeffnet();
     schublade.hidden = false;
     $('#schubladeTitel').textContent = TITEL[ansicht] || ansicht;
     zeichnen();
@@ -142,7 +144,7 @@ const Studio = (() => {
     $('#kopfDatum').textContent = d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
     document.dispatchEvent(new CustomEvent('studio:daten')); // Seitenanzeigen auffrischen
     if (z.ansicht === 'jarvis') return;
-    const ansichten = { heute: zeigeHeute, aufgaben: zeigeAufgaben, termine: zeigeTermine, ideen: zeigeIdeen, mails: zeigeMails };
+    const ansichten = { heute: zeigeHeute, aufgaben: zeigeAufgaben, termine: zeigeTermine, mails: zeigeMails }; // Ideen: web/ideenwand.js
     const fn = ansichten[z.ansicht] || (fremdeAnsichten[z.ansicht] && fremdeAnsichten[z.ansicht].zeichnen);
     if (fn) inhalt.innerHTML = fn();
   }
@@ -285,29 +287,6 @@ const Studio = (() => {
       const t = await api('termine.liste', { von: datum, bis: datum });
       if (datum === z.termineDatum) { z.termine = t; if (z.ansicht === 'termine') zeichnen(); }
     } catch (err) { toast(err.message); z.termine = []; if (z.ansicht === 'termine') zeichnen(); }
-  }
-
-  function zeigeIdeen() {
-    if (!cfg.url) return OHNE_GOOGLE;
-    if (!z.ideen) { ideenLaden(); return LADEN; }
-    let h = '<p class="leise">Ihr Ideen- und Erinnerungsspeicher. Sagen Sie MO einfach „Idee: …“.</p>';
-    if (!z.ideen.length) return h + '<p class="leer">Noch keine Ideen gespeichert.</p>';
-    h += '<ul class="liste">' + z.ideen.map((i) => `<li style="flex-direction:column;gap:8px">
-      <span class="titel">${esc(i.text)}</span>
-      <span class="chips" style="justify-content:space-between;width:100%;align-items:center">
-        <span class="chip">${esc(i.erstellt ? datumKurz(i.erstellt.slice(0, 10)) : '')}</span>
-        <span class="zeile-knoepfe">
-          <button class="knopf klein" data-aktion="idee-aufgabe" data-id="${esc(i.id)}">→ Aufgabe</button>
-          <button class="knopf klein" data-aktion="idee-bearbeiten" data-id="${esc(i.id)}">Bearbeiten</button>
-          <button class="knopf klein gefahr" data-aktion="idee-loeschen" data-id="${esc(i.id)}">Löschen</button>
-        </span>
-      </span></li>`).join('') + '</ul>';
-    return h;
-  }
-
-  async function ideenLaden() {
-    try { z.ideen = await api('ideen.liste'); } catch (err) { toast(err.message); z.ideen = []; }
-    if (z.ansicht === 'ideen') zeichnen();
   }
 
   function mailHtml(m) {
@@ -699,18 +678,6 @@ const Studio = (() => {
           toast('Verschoben. Der Tag hat wieder Luft.');
           heuteLaden(true);
         }
-        break;
-      }
-      case 'idee-aufgabe': await ausfuehren('idee.zuAufgabe', { id }, 'Aus der Idee wird eine Aufgabe.'); break;
-      case 'idee-bearbeiten': {
-        const i = (z.ideen || []).find((x) => x.id === id);
-        const r = await dialogOeffnen(`<h2>Idee bearbeiten</h2><label class="feld"><span>Idee</span><textarea name="text" required>${esc(i.text)}</textarea></label>${KNOEPFE('Speichern')}`);
-        if (r.wert === 'speichern') await ausfuehren('idee.aendern', { id, text: r.daten.text.trim() }, 'Gespeichert.');
-        break;
-      }
-      case 'idee-loeschen': {
-        const i = (z.ideen || []).find((x) => x.id === id);
-        if (await bestaetigen('Idee löschen?', `„${esc(i ? i.text : '')}“`, 'Löschen', true)) await ausfuehren('idee.loeschen', { id }, 'Idee gelöscht.');
         break;
       }
       case 'mail-aufgabe': await ausfuehren('mail.zuAufgabe', { id }, 'Mail als Aufgabe für heute notiert.'); break;
