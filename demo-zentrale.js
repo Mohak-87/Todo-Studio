@@ -21,6 +21,47 @@ const DemoZentrale = (() => {
   const z = { jarvis: { status: 'bereit' }, vorschlaege: [], sitzungen: [], chat: [], ordner: ['todo-studio', 'kunden-website'], maxSitzungen: 3, google: true,
     auftraege: [], aktiveAgenten: {}, ntfy: { an: false, kanal: 'jarvis-demo0000000000000000' } };
   const bibliothek = [];
+  const heuteTag = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const aufgabenStatus = { a1: { status: 'arbeit', datum: heuteTag() }, a8: { status: 'wartet', datum: heuteTag() } };
+  // Weltkugel: Beispiel-Meldungen (frei erfunden, nur für die Demo – die echte Zentrale nimmt abgerufene Quellen mit Link)
+  const B = (pfad) => 'https://example.org/demo/' + pfad;
+  const tagMit = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString().slice(0, 16); };
+  function demoWeltlage() {
+    return [
+      { name: 'Kyjiw', lat: 50.45, lon: 30.52, art: 'rot', titel: 'Beispiel: Großangriff auf die Energieversorgung', text: 'In der Nacht fielen in mehreren Regionen Strom und Heizung aus.', quelle: B('kyjiw-energie'), quelleName: 'Beispielquelle', datum: tagMit(7, 10) },
+      { name: 'Kyjiw', lat: 50.45, lon: 30.52, art: 'orange', titel: 'Beispiel: Neue Gespräche über Gefangenenaustausch', text: 'Beide Seiten bestätigen ein Treffen in der kommenden Woche.', quelle: B('kyjiw-austausch'), quelleName: 'Beispielquelle', datum: tagMit(8, 5) },
+      { name: 'Washington', lat: 38.90, lon: -77.04, art: 'rot', titel: 'Beispiel: Neue Zölle auf Halbleiter angekündigt', text: 'Die Maßnahme betrifft Lieferketten in Asien und Europa.', quelle: B('zoelle'), quelleName: 'Beispielquelle', datum: tagMit(6, 40) },
+      { name: 'Nairobi', lat: -1.29, lon: 36.82, art: 'gruen', titel: 'Beispiel: Impfkampagne erreicht Millionen Kinder', text: 'Die Gesundheitsbehörde meldet die höchste Quote seit Jahren.', quelle: B('impfung'), quelleName: 'Beispielquelle', datum: tagMit(9, 15) },
+      { name: 'Brasília', lat: -15.79, lon: -47.88, art: 'gruen', titel: 'Beispiel: Abholzung im Amazonas deutlich gesunken', text: 'Satellitendaten zeigen den niedrigsten Stand seit zehn Jahren.', quelle: B('amazonas'), quelleName: 'Beispielquelle', datum: tagMit(5, 50) },
+      { name: 'Peking', lat: 39.90, lon: 116.40, art: 'orange', titel: 'Beispiel: Exportzahlen über den Erwartungen', text: 'Vor allem die Ausfuhren nach Südostasien legten zu.', quelle: B('exporte'), quelleName: 'Beispielquelle', datum: tagMit(4, 30) },
+      { name: 'Tokio', lat: 35.68, lon: 139.69, art: 'orange', titel: 'Beispiel: Notenbank lässt Zinsen unverändert', text: 'Die Entscheidung fiel einstimmig.', quelle: B('zinsen'), quelleName: 'Beispielquelle', datum: tagMit(5, 5) },
+      { name: 'Paris', lat: 48.86, lon: 2.35, art: 'orange', titel: 'Beispiel: Streik im Nahverkehr angekündigt', text: 'Betroffen sind Metro und Regionalzüge am Donnerstag.', quelle: B('streik'), quelleName: 'Beispielquelle', datum: tagMit(7, 45) },
+      { name: 'Berlin', lat: 52.52, lon: 13.40, art: 'orange', titel: 'Beispiel: Bundestag berät Haushalt 2027', text: 'Die Opposition kündigt Änderungsanträge an.', quelle: B('haushalt'), quelleName: 'Beispielquelle', datum: tagMit(8, 30) },
+      { name: 'Berlin', lat: 52.52, lon: 13.40, art: 'gruen', titel: 'Beispiel: Arbeitslosigkeit sinkt im November', text: 'Die Zahl ist so niedrig wie seit zwei Jahren nicht.', quelle: B('arbeitsmarkt'), quelleName: 'Beispielquelle', datum: tagMit(9, 0) },
+      { name: 'Düsseldorf', lat: 51.23, lon: 6.77, art: 'orange', titel: 'Beispiel: Landtag beschließt Schulgesetz', text: 'Mehr Lehrkräfte für Grundschulen ab dem Sommer.', quelle: B('schulgesetz'), quelleName: 'Beispielquelle', datum: tagMit(7, 20) },
+      { name: 'Krefeld', lat: 51.33, lon: 6.56, art: 'orange', titel: 'Beispiel: Weihnachtsmarkt öffnet länger', text: 'An den Adventssamstagen bis 22 Uhr.', quelle: B('weihnachtsmarkt'), quelleName: 'Beispielquelle', datum: tagMit(6, 55) },
+      { name: 'Krefeld', lat: 51.33, lon: 6.56, art: 'orange', titel: 'Beispiel: Baustelle an der Rheinstraße', text: 'Umleitung für zwei Wochen eingerichtet.', quelle: B('baustelle'), quelleName: 'Beispielquelle', datum: tagMit(6, 20) }
+    ];
+  }
+  function demoThema() {
+    return [
+      { name: 'Khartum', lat: 15.50, lon: 32.56, art: 'blau', titel: 'Beispiel: Kämpfe um die Hauptstadt', text: 'Die Versorgungslage in Khartum bleibt angespannt.', quelle: B('sudan-khartum'), quelleName: 'Beispielquelle', datum: tagMit(6, 0) },
+      { name: 'El Fasher', lat: 13.63, lon: 25.35, art: 'blau', titel: 'Beispiel: Hilfskonvoi erreicht Darfur', text: 'Erstmals seit Wochen kommen Lebensmittel an.', quelle: B('sudan-darfur'), quelleName: 'Beispielquelle', datum: tagMit(8, 0) },
+      { name: 'Port Sudan', lat: 19.62, lon: 37.22, art: 'blau', titel: 'Beispiel: Regierung arbeitet von der Küste aus', text: 'Ministerien sind seit Monaten nach Port Sudan verlegt.', quelle: B('sudan-port'), quelleName: 'Beispielquelle' }
+    ];
+  }
+
+  // Team-Seite: ein gestern fertig gewordener Auftrag (Ergebnis in der Bibliothek) und eine laufende Bau-Sitzung
+  const vorStd = (h) => new Date(Date.now() - h * 3600000).toISOString();
+  bibliothek.push(
+    { id: 'b-alt1', auftragId: 'a-alt', agentId: 'markt.wettbewerb', agentName: 'Wettbewerbs-Analyst', bereich: 'Markt & Strategie', titel: 'Wettbewerbs-Analyst: Preise der Tanzschulen in Krefeld', zeit: vorStd(26), inhalt: '## Preise im Vergleich\n\n| Schule | Monatsbeitrag |\n|---|---|\n| A | 49 € |\n| B | 55 € |\n\n(Demo-Ergebnis)', auszug: 'Preise im Vergleich: Schule A 49 €, Schule B 55 € …' },
+    { id: 'b-alt2', auftragId: 'a-alt', agentId: 'vertrieb.angebot', agentName: 'Angebots-Schreiber', bereich: 'Vertrieb', titel: 'Angebots-Schreiber: Preise der Tanzschulen in Krefeld', zeit: vorStd(25.6), inhalt: '## Empfehlung\n\nEinstiegsangebot 45 € mit Probemonat.\n\n(Demo-Ergebnis)', auszug: 'Empfehlung: Einstiegsangebot 45 € mit Probemonat …' }
+  );
+  z.auftraege.push({ id: 'a-alt', titel: 'Preise der Tanzschulen in Krefeld', ablauf: 'kette', modus: 'schnell', status: 'fertig', start: vorStd(26.3), ende: vorStd(25.5), pruefen: false,
+    schritte: [{ agentId: 'markt.wettbewerb', name: 'Wettbewerbs-Analyst', status: 'fertig', ergebnisId: 'b-alt1', fehler: '' }, { agentId: 'vertrieb.angebot', name: 'Angebots-Schreiber', status: 'fertig', ergebnisId: 'b-alt2', fehler: '' }] });
+  z.sitzungen.push({ id: 's-bau', art: 'bau', titel: 'Kundenportal: Login-Seite', ziel: 'Login-Seite mit Passwort-Vergessen bauen', ordner: 'kunden-website', pfad: 'kundenportal', rechte: 'bauen', hoechstMin: 30, status: 'laeuft', phase: 'bau',
+    haengt: false, start: new Date(Date.now() - 23 * 60000).toISOString(), letzteZeilen: ['→ Edit login.html', '→ Bash node --test'], ausgabe: ['Gestartet'], auftrag: 'Login-Seite bauen', ergebnis: '', fehler: '',
+    live: { plan: [{ text: 'Formular bauen', status: 'fertig' }, { text: 'Passwort vergessen', status: 'fertig' }, { text: 'Tests schreiben', status: 'laeuft' }, { text: 'Anleitung', status: 'offen' }], jetzt: 'Führt die Tests aus', gedanke: '', schritte: [] } });
   const KATALOG = window.DEMO_KATALOG || { version: 'leer', bereiche: [] };
   const katalogAgent = (id) => { for (const b of KATALOG.bereiche) { const a = b.agenten.find((x) => x.id === id); if (a) return { ...a, bereichName: b.name }; } return null; };
 
@@ -30,7 +71,7 @@ const DemoZentrale = (() => {
     ereignis('auftrag');
     const texte = {"marketing.zielgruppe": "## Zielgruppen PLUGGED\n\n1. **Crews (16–25)** – wollen Bühne und Battle-Erfahrung. Kanal: Instagram, TikTok.\n2. **Fans & Familien** – wollen Show-Erlebnis. Kanal: Instagram, lokale Presse.\n3. **Tanzschulen** – wollen Sichtbarkeit für ihre Teams. Kanal: E-Mail, persönliche Ansprache.", "branding.slogan": "## Slogans\n\n- „Plug in. Stand out.“\n- „Eine Bühne. Alle Styles.“\n- „Dein Moment. Live in Krefeld.“ (Annahme: Austragung in Krefeld)\n\n**Empfehlung:** „Plug in. Stand out.“ – kurz, international, passt zum Namen.", "instagram.redaktionsplan": "## 4-Wochen-Plan Instagram\n\n| Woche | Reel | Story |\n|---|---|---|\n| 1 | Teaser Halle | Umfrage Lieblingsstyle |\n| 2 | Crew-Vorstellung | Countdown |\n| 3 | Jury-Reveal | Q&A |\n| 4 | Ticket-Endspurt | Behind the Scenes |"};
     auftrag.schritte.forEach((s, i) => {
-      setTimeout(() => { s.status = 'arbeitet'; z.aktiveAgenten[s.agentId] = 'arbeitet'; ereignis('fachagent', { agent: s.agentId, status: 'arbeitet' }); ereignis('auftrag'); }, 1200 + i * 2600);
+      setTimeout(() => { s.status = 'arbeitet'; z.aktiveAgenten[s.agentId] = 'arbeitet'; ereignis('fachagent', { agent: s.agentId, status: 'arbeitet' }); ereignis('auftrag'); }, 1200 + i * 8000);
       setTimeout(() => {
         const id = 'b' + (nr + 1);
         bibliothek.push({ id, auftragId: auftrag.id, agentId: s.agentId, agentName: s.name, bereich: (katalogAgent(s.agentId) || {}).bereichName || '', titel: `${s.name}: ${auftrag.titel}`, zeit: jetzt(), inhalt: texte[s.agentId] || 'Demo-Ergebnis.', auszug: (texte[s.agentId] || '').replace(/[#*|]/g, '').slice(0, 200) });
@@ -45,7 +86,7 @@ const DemoZentrale = (() => {
             agent('jarvis', 'bereit', '');
           })();
         }
-      }, 3400 + i * 2600);
+      }, 1000 + (i + 1) * 8000);
     });
   }
 
@@ -151,15 +192,28 @@ const DemoZentrale = (() => {
       agent('jarvis', 'bereit', '');
       return;
     }
+    if (window.WeltLogik && WeltLogik.istKugelBefehl(text)) {
+      chat('jarvis', 'Sehr wohl – die Weltkugel mit der Lage von heute. Tippen Sie auf einen Punkt für Einzelheiten.\n\n(Demo)', { sprechen: 'Sehr wohl, die Weltkugel.', kugel: 'befehl' });
+      agent('jarvis', 'bereit', '');
+      return;
+    }
+    if (/\b(reise|flug|fliege|urlaub)\w*/i.test(text)) {
+      // Reise mit Ortsbezug: nur das kleine Kugel-Symbol, die Kugel öffnet sich nicht von selbst
+      chat('jarvis', 'Gute Reise! Madrid ist im Dezember mild, um die 12 Grad. Ihr Hotel liegt nahe der Puerta del Sol.\n\n(Demo)', { sprechen: 'Gute Reise nach Madrid.', orte: [{ name: 'Madrid', lat: 40.42, lon: -3.70, text: 'Reiseziel', art: 'orange' }], kugel: 'ort' });
+      agent('jarvis', 'bereit', '');
+      return;
+    }
+    if (window.WeltLogik && WeltLogik.istWeltthemaFrage(text)) {
+      // Gezielte Frage zu einem Weltthema: Orte blau, die Kugel öffnet sich von selbst
+      chat('jarvis', 'Zum Sudan, Sir: Um Khartum wird weiter gekämpft, in Darfur ist erstmals seit Wochen ein Hilfskonvoi angekommen, und die Regierung arbeitet von Port Sudan aus.\n\n(Demo – Beispielmeldungen)',
+        { sprechen: 'Zum Sudan: Um Khartum wird weiter gekämpft. In Darfur ist ein Hilfskonvoi angekommen.', orte: demoThema(), kugel: 'thema' });
+      agent('jarvis', 'bereit', '');
+      return;
+    }
     if (/welt|nachrichten|lagebericht|wo liegt/i.test(text)) {
-      // Demo der Erdkugel: Antwort mit Orten, die Kugel dreht sich beim Vorlesen zu jedem Ort
-      const orte = [
-        { name: 'Großbritannien', lat: 51.51, lon: -0.13, text: 'Umfassende Sozialreformen angekündigt' },
-        { name: 'Griechenland', lat: 37.98, lon: 23.73, text: 'Neue US-Botschafterin in Athen' },
-        { name: 'Spanien', lat: 40.42, lon: -3.70, text: 'Mietverträge sollen entfristet werden' }
-      ];
-      chat('jarvis', 'Lagebericht, Sir. Großbritannien kündigt umfassende Sozialreformen an. In Griechenland tritt eine neue US-Botschafterin ihr Amt an. Spanien will Mietverträge entfristen und Zwangsräumungen verbieten.\n\n(Demo-Nachrichten)',
-        { sprechen: 'Lagebericht, Sir. Großbritannien kündigt umfassende Sozialreformen an. In Griechenland tritt eine neue US-Botschafterin ihr Amt an. Spanien will Mietverträge entfristen.', orte });
+      // Lagebericht: Punkte mit Farben, aber nur das Kugel-Symbol – geöffnet wird per Tipp
+      chat('jarvis', 'Lagebericht, Sir. In der Ukraine trifft ein Großangriff die Energieversorgung, Washington kündigt neue Zölle an. Gute Nachrichten aus Kenia und Brasilien. Der Bundestag berät den Haushalt, in Krefeld öffnet der Weihnachtsmarkt länger.\n\n(Demo-Nachrichten – Beispiele)',
+        { sprechen: 'Lagebericht, Sir. In der Ukraine trifft ein Großangriff die Energieversorgung. Washington kündigt neue Zölle an.', orte: demoWeltlage(), kugel: 'lage' });
       agent('jarvis', 'bereit', '');
       return;
     }
@@ -226,6 +280,16 @@ const DemoZentrale = (() => {
     if (pfad === '/api/katalog') return KATALOG;
     if (pfad.startsWith('/api/bibliothek/eintrag')) { const id = new URLSearchParams(pfad.split('?')[1]).get('id'); return kopie(bibliothek.find((b) => b.id === id)); }
     if (pfad.startsWith('/api/bibliothek')) { const q = (new URLSearchParams(pfad.split('?')[1]).get('q') || '').toLowerCase(); return kopie(bibliothek.filter((b) => !q || (b.titel + b.auszug).toLowerCase().includes(q)).reverse()); }
+    // Aufgaben-Board: Spalten-Status (In Arbeit, Wartet …) wie in der echten Zentrale
+    if (pfad === '/api/weltlage') return { zeit: new Date().toISOString(), punkte: demoWeltlage().map((p) => Object.assign({}, p, { art: 'orange' })) };
+    if (pfad === '/api/aufgaben/status' && methode === 'GET') return kopie(aufgabenStatus);
+    if (pfad === '/api/aufgaben/status') {
+      const e = window.AufgabenLogik ? AufgabenLogik.eintragNormal(Object.assign({ datum: new Date().toISOString().slice(0, 10) }, body)) : null;
+      if (!e) throw new Error('Unbekannter Status.');
+      aufgabenStatus[body.id] = e;
+      ereignis('aufgaben');
+      return { eintrag: Object.assign({ id: body.id }, e), status: kopie(aufgabenStatus) };
+    }
     if (pfad === '/api/einstellung') { z.ntfy.an = !!body.ntfy; return { ntfy: z.ntfy }; }
     if (pfad.startsWith('/api/ereignisse')) {
       const seit = Number(new URLSearchParams(pfad.split('?')[1]).get('seit') || 0);
@@ -286,6 +350,7 @@ const DemoZentrale = (() => {
   }
 
   return {
+    demoWeltlage, demoThema,
     bild,
     aufruf(methode, pfad, body) {
       if (pfad.startsWith('/api/ereignisse')) {

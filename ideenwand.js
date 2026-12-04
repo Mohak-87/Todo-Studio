@@ -1,20 +1,58 @@
-/* Todo Studio – Ideen-Wand (ersetzt die frühere Ideen-Seite).
-   Kanban mit Funke · Ausarbeiten · Bereit · Umgesetzt · Archiv, Matrix Wirkung × Aufwand, Detailansicht.
-   Verschieben per Ziehen (Maus: ganze Karte, Touch/Stift: Griff ⠿), per Menü „⋮“ und per Tastatur (Alt + ← / →).
-   Fortschritt in Bereit/Umgesetzt (automatisch aus Aufgaben/Bau-Sitzungen, sonst Schieberegler), Durchschnitt im Spaltenkopf.
-   Daten kommen von der Zentrale (/api/ideen…); ohne Zentrale zeigt die Wand die Ideen aus Google nur an. */
+/* Todo Studio – Ideen-Wand (Dock „Ideen“). Gestaltung nach dem Plan 12/2026:
+   - dunkel wie das übrige Studio, nur Studio-Farbvariablen, keine eigene Theme-Logik (web/thema.js gilt);
+   - Karten zeigen nur, was zur Entscheidung nötig ist (Titel, Projekt, Wirkung/Aufwand, ein Status);
+   - Handeln im Detail-Blatt (Handy: von unten, Laptop: Seitenblatt); am Laptop zusätzlich eine Primäraktion je Spalte,
+     ⋮-Menü, Ziehen am Griff und Alt + ← / →; am Handy eine Spalte zur Zeit mit Reitern, Wischen und Langdruck;
+   - „Stand unklar“ als Chip je Spalte und Filter „Stand klären“ mit Bestätigen und Rückgängig.
+   Daten kommen von der Zentrale (/api/ideen…); ohne Zentrale zeigt die Wand die Ideen aus Google nur an.
+   Anzeige-Regeln ohne DOM: web/ideenansicht.js. Ziehen: web/brettziehen.js. */
 'use strict';
 
 const Ideenwand = (() => {
   const L = window.IdeenLogik;
+  const A = window.IdeenAnsicht;
   const { esc, toast } = Studio;
   const $ = (s) => document.querySelector(s);
-  const THEMA = 'studio.ideenThema';
+  const schmal = window.matchMedia ? matchMedia('(max-width: 860px)') : { matches: false };
   const z = {
     wand: null, laedt: false, fehler: '', ansicht: 'kanban', filter: { projekt: '', quelle: '', suche: '' },
-    ohneZentrale: null, ziehen: null, sperreKlick: 0, ansage: ''
+    aus: { projekt: '', sortieren: false },            // Werkzeuge der Spalte „Ausarbeiten“
+    klaeren: false, archivOffen: false, filterOffen: false, aktiveSpalte: 'bereit',
+    ohneZentrale: null, ansage: '', meldung: null
   };
   try { z.ansicht = localStorage.getItem('studio.ideenAnsicht') === 'matrix' ? 'matrix' : 'kanban'; } catch (e) { /* egal */ }
+  const handy = () => schmal.matches;
+
+  // ---------- Symbole (Lucide, ISC-Lizenz, als Pfade eingebettet) ----------
+  const PFADE = {
+    kreisFrage: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    kreisHaken: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    uhr: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    fahne: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
+    schluessel: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    warnung: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    etikett: '<path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+    stapel: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+    punkte: '<circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>',
+    griff: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+    hammer: '<path d="m15 12-8.5 8.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L12 9"/><path d="M17.64 15 22 10.64"/><path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"/>',
+    aufgabe: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/>',
+    team: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    verschieben: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+    pfeilRechts: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    archiv: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    haken: '<path d="M20 6 9 17l-5-5"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    neu: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    filter: '<path d="M10 20a1 1 0 0 0 .55.89l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .52-1.34L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.74 1.67l7.22 7.99A2 2 0 0 1 10 14z"/>',
+    sortieren: '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>',
+    zu: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    auf: '<path d="m6 9 6 6 6-6"/>',
+    rueck: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    suche: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    loeschen: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'
+  };
+  const ico = (n, k = '') => `<svg class="iwn-ico${k ? ' ' + k : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PFADE[n] || PFADE.etikett}</svg>`;
 
   // ---------- Zentrale ----------
   function zentraleBereit() { const c = Studio.cfg; return !!(c.zentrale && (c.zentrale === 'demo' || c.zentraleSchluessel)); }
@@ -32,17 +70,6 @@ const Ideenwand = (() => {
   }
   function netzFehler(err) { return err && (err.name === 'TimeoutError' || err instanceof TypeError) ? 'Zentrale nicht erreichbar.' : (err && err.message) || 'Unbekannter Fehler'; }
 
-  // ---------- Hell / Dunkel ----------
-  function themaWahl() { try { return localStorage.getItem(THEMA) || 'auto'; } catch (e) { return 'auto'; } }
-  function themaAnwenden() {
-    const offen = Studio.z.ansicht === 'ideen';
-    const w = themaWahl();
-    const hell = w === 'hell' || (w === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
-    if (offen) document.body.dataset.iwThema = hell ? 'hell' : 'dunkel';
-    else delete document.body.dataset.iwThema;
-  }
-  if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', themaAnwenden);
-
   // ---------- Laden ----------
   async function laden() {
     if (z.laedt) return;
@@ -50,7 +77,7 @@ const Ideenwand = (() => {
     try {
       if (zentraleBereit()) { z.wand = await zentrale('GET', '/api/ideen'); z.ohneZentrale = null; }
       else {
-        // Ohne Zentrale: nur die Ideen aus Google anzeigen (als Funken, ohne Bearbeitung)
+        // Ohne Zentrale: nur die Ideen aus Google anzeigen (ohne Bearbeitung)
         const ideen = Studio.cfg.url ? await Studio.api('ideen.liste') : [];
         z.ohneZentrale = (ideen || []).map((i) => L.karteNormalisieren({ id: i.id, text: i.text, erstellt: i.erstellt }));
         z.wand = null;
@@ -62,162 +89,306 @@ const Ideenwand = (() => {
 
   // ---------- Hilfen ----------
   const SPALTE = Object.fromEntries(L.SPALTEN.map((s) => [s.id, s]));
+  const PRIMAER = {
+    funke: { was: 'verschieben', ziel: 'ausarbeiten', text: 'Ausarbeiten', icon: 'pfeilRechts' },
+    ausarbeiten: { was: 'team', text: 'Team ansetzen', icon: 'team' },
+    bereit: { was: 'bauen', text: 'Bauen', icon: 'hammer' },
+    umgesetzt: { was: 'verschieben', ziel: 'archiv', text: 'Archivieren', icon: 'archiv' }
+  };
   function karte(id) { return z.wand && z.wand.karten.find((k) => k.id === id); }
   function datum(iso) { if (!iso) return ''; const d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso); return isNaN(d) ? iso : d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }); }
-  function punkte(wert, art) {
-    const n = wert || 0;
-    const name = art === 'w' ? 'Wirkung' : 'Aufwand';
-    if (!wert) return `<span class="iw-punkte ohne" title="${name} noch nicht eingeschätzt"><span class="iw-kurz" aria-hidden="true">${art === 'w' ? 'W' : 'A'}</span><span class="unsichtbar">${name} nicht eingeschätzt</span><i></i><i></i><i></i><i></i><i></i></span>`;
-    return `<span class="iw-punkte ${art === 'w' ? 'wirkung' : 'aufwand'}" title="${name} ${n} von 5"><span class="iw-kurz" aria-hidden="true">${art === 'w' ? 'W' : 'A'}</span><span class="unsichtbar">${name} ${n} von 5</span>${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'an' : ''}"></i>`).join('')}</span>`;
-  }
-  function markeHtml(m) {
-    if (m === L.MARKE_UNKLAR) return '<span class="iw-marke unklar" title="Stand unklar – bitte bestätigen"><b aria-hidden="true">?</b> Stand unklar</span>';
-    return `<span class="iw-marke ${m === L.MARKE_WERKZEUG ? 'werkzeug' : ''}">${esc(m)}</span>`;
-  }
-  function balken(k, gross) {
-    if (k.wert === null || k.wert === undefined) {
-      return `<div class="iw-fortschritt ohne"><span class="iw-balken" role="img" aria-label="Fortschritt: noch kein Wert"><span style="width:0"></span></span><span class="iw-prozent">– %</span></div>`;
-    }
-    return `<div class="iw-fortschritt ${k.wert === 100 ? 'voll' : ''}${gross ? ' gross' : ''}"><span class="iw-balken" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${k.wert}" aria-label="Fortschritt ${k.wert} Prozent, ${esc(L.HERKUNFT[k.herkunft] || '')}"><span style="width:${k.wert}%"></span></span><span class="iw-prozent">${k.wert} %</span></div>`;
-  }
   function gefiltert() { return z.wand ? L.filtern(z.wand.karten, z.filter) : []; }
+
+  /** Karten je Spalte nach allen Filtern (ohne „Stand klären“); Ausarbeiten zusätzlich mit eigenem Projektfilter/Sortierung. */
+  function spaltenKarten() {
+    const liste = gefiltert();
+    const r = {};
+    for (const s of L.SPALTEN) {
+      let kk = liste.filter((k) => k.spalte === s.id);
+      if (s.id === 'ausarbeiten') {
+        if (z.aus.projekt) kk = kk.filter((k) => (z.aus.projekt === '-' ? !k.projekt : k.projekt === z.aus.projekt));
+        if (z.aus.sortieren) kk = A.nachVerhaeltnis(kk);
+      }
+      r[s.id] = kk;
+    }
+    return r;
+  }
+  function sichtbareKarten(jeSpalte, id) { return z.klaeren ? jeSpalte[id].filter(A.istUnklar) : jeSpalte[id]; }
+
+  // ---------- Bausteine der Karte ----------
+  function statusHtml(sym) {
+    if (!sym) return '';
+    const lang = sym.sammel ? `${sym.text}: ${sym.liste.join(', ')}` : sym.text;
+    return `<span class="iwn-status${sym.sammel ? ' sammel' : ''}" data-icon="${sym.icon}" role="img" aria-label="${esc(lang)}" title="${esc(lang)}">${ico(sym.icon)}${sym.sammel ? `<b aria-hidden="true">${sym.anzahl}</b>` : ''}</span>`;
+  }
+  function markenHtml(marken, klasse = '') {
+    return `<ul class="iwn-marken ${klasse}" aria-label="Markierungen">${marken.map((m) => `<li class="iwn-marke m-${esc(m.icon)}">${ico(m.icon)}<span>${esc(m.text)}</span></li>`).join('')}</ul>`;
+  }
+  function balkenHtml(k, mitProzent, zusatz = '') {
+    const ohne = k.wert === null || k.wert === undefined;
+    const balken = ohne
+      ? `<span class="iwn-balken" role="img" aria-label="Fortschritt: noch kein Wert"><span style="width:0"></span></span>`
+      : `<span class="iwn-balken" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${k.wert}" aria-label="Fortschritt ${k.wert} Prozent"><span style="width:${k.wert}%"></span></span>`;
+    return `<div class="iwn-fortschritt${k.wert === 100 ? ' voll' : ''}${ohne ? ' ohne' : ''}" data-angabe="status">${balken}${mitProzent ? `<span class="iwn-prozent">${ohne ? '– %' : k.wert + ' %'}</span>` : ''}${zusatz}</div>`;
+  }
+
+  function karteHtml(k, ctx) {
+    const h = ctx.handy;
+    const mitF = L.MIT_FORTSCHRITT.includes(k.spalte);
+    const marken = A.sichtbareMarken(k, { unklarSymbol: ctx.unklarSymbol && !ctx.klaeren });
+    const sym = A.statusSymbol(marken);
+    const titelId = 'iwm-' + k.id;
+    const projekt = k.projekt ? `<span class="iwn-projekt" data-angabe="projekt"><span class="unsichtbar">Projekt </span>${esc(k.projekt)}</span>` : '';
+    const wa = `<span class="iwn-wa" data-angabe="wa"><span aria-hidden="true">${esc(A.waText(k))}</span><span class="unsichtbar">${esc(A.waLang(k))}</span></span>`;
+    const quelle = h ? '' : `<span class="iwn-quelle">${ico('etikett')}<span class="unsichtbar">Quelle </span>${esc(L.QUELLEN[k.quelle] || k.quelle)}</span>`;
+    // Handy: höchstens ein Status-Symbol – in Bereit/Umgesetzt neben dem Balken, sonst in der Meta-Zeile.
+    // Laptop: alle Markierungen mit Symbol und Text; „Stand unklar“ nur als dezentes Symbol in der Meta-Zeile.
+    const unklarMarke = marken.find((m) => m.id === A.UNKLAR);
+    const laptopMarken = marken.filter((m) => m !== unklarMarke);
+    const symMeta = h ? (sym && !mitF ? `<span data-angabe="status">${statusHtml(sym)}</span>` : '') : (unklarMarke ? statusHtml(Object.assign({ sammel: false }, unklarMarke)) : '');
+    const p = PRIMAER[k.spalte];
+    return `<li class="iwn-karte${A.istUnklar(k) ? ' unklar' : ''}" data-id="${esc(k.id)}" data-spalte="${k.spalte}">
+      ${h ? '' : `<span class="iwn-griff" data-griff aria-hidden="true" title="Zum Verschieben ziehen">${ico('griff')}</span>`}
+      <div class="iwn-k">
+        <button type="button" class="iwn-titel" data-aktion="iw-oeffnen" data-id="${esc(k.id)}" data-angabe="titel" aria-describedby="${esc(titelId)}">${esc(k.titel)}</button>
+        <div class="iwn-meta" id="${esc(titelId)}"><span class="unsichtbar">Spalte ${esc(SPALTE[k.spalte].name)}. </span>${projekt}${wa}${symMeta}${quelle}</div>
+        ${!h && laptopMarken.length ? markenHtml(laptopMarken) : ''}
+        ${mitF ? balkenHtml(k, !h, h && sym ? statusHtml(sym) : '') : ''}
+        ${ctx.klaeren && A.istUnklar(k) ? `<button type="button" class="knopf iwn-bestaetigen" data-aktion="iw-schnell-bestaetigen" data-id="${esc(k.id)}">${ico('haken')}Stand bestätigen</button>` : ''}
+        ${!h && !ctx.klaeren && p ? `<button type="button" class="knopf klein iwn-primaer" data-aktion="iw-primaer" data-id="${esc(k.id)}">${ico(p.icon)}${esc(p.text)}</button>` : ''}
+      </div>
+      ${h ? '' : `<button type="button" class="iwn-menue-knopf" data-aktion="iw-menue" data-id="${esc(k.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Weitere Aktionen für „${esc(k.titel)}“">${ico('punkte')}</button>`}
+    </li>`;
+  }
 
   // ---------- Darstellung ----------
   function zeichnen() {
-    themaAnwenden();
     if (!zentraleBereit()) {
       if (z.ohneZentrale === null && !z.laedt) laden();
-      let h = '<div class="iw"><p class="hinweis-zeile">Die Ideen-Wand braucht die Zentrale (⚙ Einstellungen). Bis dahin sehen Sie Ihre Ideen aus Google nur als Liste.</p>';
+      const h = '<div class="iwn"><p class="hinweis-zeile">Die Ideen-Wand braucht die Zentrale (⚙ Einstellungen). Bis dahin sehen Sie Ihre Ideen aus Google nur als Liste.</p>';
       if (!z.ohneZentrale) return h + '<p class="laden">Einen Moment …</p></div>';
       if (!z.ohneZentrale.length) return h + '<p class="leer">Noch keine Ideen gespeichert.</p></div>';
-      return h + '<ul class="iw-liste-einfach">' + z.ohneZentrale.map((k) => `<li><b>${esc(k.titel)}</b>${k.text !== k.titel ? `<p>${esc(k.text.slice(0, 400))}${k.text.length > 400 ? ' …' : ''}</p>` : ''}</li>`).join('') + '</ul></div>';
+      return h + '<ul class="iwn-liste-einfach">' + z.ohneZentrale.map((k) => `<li><b>${esc(k.titel)}</b>${k.text !== k.titel ? `<p>${esc(k.text.slice(0, 400))}${k.text.length > 400 ? ' …' : ''}</p>` : ''}</li>`).join('') + '</ul></div>';
     }
     if (!z.wand) {
       if (!z.laedt) laden();
-      return `<div class="iw">${z.fehler ? `<p class="hinweis-zeile">${esc(z.fehler)} <button class="knopf klein" data-aktion="iw-neu-laden">Erneut versuchen</button></p>` : '<p class="laden">Einen Moment, ich hole die Ideen-Wand …</p>'}</div>`;
+      return `<div class="iwn">${z.fehler ? `<p class="hinweis-zeile">${esc(z.fehler)} <button class="knopf klein" data-aktion="iw-neu-laden">Erneut versuchen</button></p>` : '<p class="laden">Einen Moment, ich hole die Ideen-Wand …</p>'}</div>`;
     }
-    const w = z.wand;
-    const projektOpt = ['<option value="">Alle Projekte</option>', '<option value="-">Ohne Projekt</option>'].concat(w.projekte.map((p) => `<option value="${esc(p)}" ${z.filter.projekt === p ? 'selected' : ''}>${esc(p)}</option>`));
-    const quelleOpt = ['<option value="">Alle Quellen</option>'].concat(Object.entries(w.quellen).map(([id, n]) => `<option value="${esc(id)}" ${z.filter.quelle === id ? 'selected' : ''}>${esc(n)}</option>`));
-    const thema = themaWahl();
-    return `<div class="iw" data-ansicht="${z.ansicht}">
-      <div class="iw-leiste" role="toolbar" aria-label="Ideen-Wand">
-        <div class="iw-umschalter" role="group" aria-label="Ansicht">
-          <button type="button" class="iw-seg ${z.ansicht === 'kanban' ? 'aktiv' : ''}" data-aktion="iw-ansicht" data-wert="kanban" aria-pressed="${z.ansicht === 'kanban'}">Wand</button>
-          <button type="button" class="iw-seg ${z.ansicht === 'matrix' ? 'aktiv' : ''}" data-aktion="iw-ansicht" data-wert="matrix" aria-pressed="${z.ansicht === 'matrix'}">Matrix</button>
+    const h = handy();
+    return `<div class="iwn" data-ansicht="${z.ansicht}" data-geraet="${h ? 'handy' : 'laptop'}"${z.klaeren ? ' data-klaeren' : ''}>
+      <div class="iwn-kopf" role="toolbar" aria-label="Ideen-Wand">
+        <div class="iwn-umschalter" role="group" aria-label="Ansicht">
+          <button type="button" class="iwn-seg ${z.ansicht === 'kanban' ? 'aktiv' : ''}" data-aktion="iw-ansicht" data-wert="kanban" aria-pressed="${z.ansicht === 'kanban'}">Wand</button>
+          <button type="button" class="iwn-seg ${z.ansicht === 'matrix' ? 'aktiv' : ''}" data-aktion="iw-ansicht" data-wert="matrix" aria-pressed="${z.ansicht === 'matrix'}">Matrix</button>
         </div>
-        <label class="iw-suche"><span class="unsichtbar">Suchen</span><input type="search" id="iwSuche" placeholder="Suchen …" value="${esc(z.filter.suche)}" autocomplete="off"></label>
-        <label class="iw-filter"><span class="unsichtbar">Projekt</span><select id="iwProjekt">${projektOpt.join('')}</select></label>
-        <label class="iw-filter"><span class="unsichtbar">Quelle</span><select id="iwQuelle">${quelleOpt.join('')}</select></label>
-        <span class="iw-leiste-rechts">
-          <button type="button" class="knopf klein haupt-knopf" data-aktion="iw-plus">＋ Idee</button>
-          <button type="button" class="knopf klein" data-aktion="iw-einlesen" title="Projektordner neu einlesen (nur lesend, ohne Dubletten)">⟳ Projekte neu einlesen</button>
-          <button type="button" class="knopf klein iw-thema" data-aktion="iw-thema" title="Darstellung: Automatisch → Hell → Dunkel" aria-label="Darstellung umschalten, jetzt ${thema === 'auto' ? 'automatisch' : thema}">${thema === 'hell' ? '☀ Hell' : thema === 'dunkel' ? '☾ Dunkel' : '◐ Auto'}</button>
+        <span id="iwKlaerenFilter">${klaerenFilterHtml()}</span>
+        ${h ? '' : filterFelderHtml()}
+        <span class="iwn-kopf-rechts">
+          ${h ? '' : `<button type="button" class="knopf klein haupt-knopf iwn-funke-knopf" data-aktion="iw-plus">${ico('plus')}Funke</button>`}
+          <button type="button" class="iwn-icon-knopf" data-aktion="iw-kopfmenue" aria-haspopup="menu" aria-expanded="false" aria-label="Weitere Funktionen der Ideen-Wand">${ico('punkte')}</button>
         </span>
       </div>
+      ${h && z.filterOffen ? `<div class="iwn-filterfeld" role="search">${filterFelderHtml()}<button type="button" class="knopf klein" data-aktion="iw-filter-zu">Fertig</button></div>` : ''}
+      ${h && !z.filterOffen ? filterHinweisHtml() : ''}
       <div id="iwBrett">${brettHtml()}</div>
+      ${h ? `<button type="button" class="iwn-fab" data-aktion="iw-plus" aria-label="Neuer Funke">${ico('plus')}<span>Funke</span></button>` : ''}
+      <div id="iwMeldung">${meldungHtml()}</div>
       <p class="unsichtbar" id="iwAnsage" aria-live="assertive">${esc(z.ansage)}</p>
     </div>`;
   }
 
-  function brettHtml() {
-    return z.ansicht === 'matrix' ? matrixHtml() : kanbanHtml();
+  function klaerenFilterHtml() {
+    const { gesamt } = A.unklarZahlen(spaltenKarten());
+    if (!gesamt && !z.klaeren) return '';
+    return `<button type="button" class="iwn-filterknopf${z.klaeren ? ' aktiv' : ''}" data-aktion="iw-klaeren" aria-pressed="${z.klaeren}">${ico(z.klaeren ? 'haken' : 'kreisFrage')}<span>Stand klären</span><b class="iwn-anzahl" aria-label="${gesamt} Karten">${gesamt}</b></button>`;
   }
+
+  function filterFelderHtml() {
+    const w = z.wand;
+    const projektOpt = ['<option value="">Alle Projekte</option>', `<option value="-" ${z.filter.projekt === '-' ? 'selected' : ''}>Ohne Projekt</option>`].concat(w.projekte.map((p) => `<option value="${esc(p)}" ${z.filter.projekt === p ? 'selected' : ''}>${esc(p)}</option>`));
+    const quelleOpt = ['<option value="">Alle Quellen</option>'].concat(Object.entries(w.quellen).map(([id, n]) => `<option value="${esc(id)}" ${z.filter.quelle === id ? 'selected' : ''}>${esc(n)}</option>`));
+    return `<label class="iwn-suche">${ico('suche')}<span class="unsichtbar">Suchen</span><input type="search" id="iwSuche" placeholder="Suchen …" value="${esc(z.filter.suche)}" autocomplete="off"></label>
+      <label class="iwn-auswahl"><span class="unsichtbar">Projekt</span><select id="iwProjekt">${projektOpt.join('')}</select></label>
+      <label class="iwn-auswahl"><span class="unsichtbar">Quelle</span><select id="iwQuelle">${quelleOpt.join('')}</select></label>`;
+  }
+  function filterHinweisHtml() {
+    const teile = [];
+    if (z.filter.suche) teile.push(`„${esc(z.filter.suche)}“`);
+    if (z.filter.projekt) teile.push(z.filter.projekt === '-' ? 'ohne Projekt' : esc(z.filter.projekt));
+    if (z.filter.quelle) teile.push(esc(L.QUELLEN[z.filter.quelle] || z.filter.quelle));
+    if (!teile.length) return '';
+    return `<p class="iwn-filterhinweis">${ico('filter')}<span>Filter: ${teile.join(' · ')}</span><button type="button" class="iwn-textknopf" data-aktion="iw-filter-weg">Zurücksetzen</button></p>`;
+  }
+  function meldungHtml() {
+    const m = z.meldung;
+    if (!m) return '';
+    return `<div class="iwn-meldung" role="status"><span>${esc(m.text)}</span>${m.rueck ? `<button type="button" class="iwn-meldung-knopf" data-aktion="iw-rueckgaengig">${ico('rueck')}Rückgängig</button>` : ''}</div>`;
+  }
+
+  function brettHtml() { return z.ansicht === 'matrix' ? matrixHtml() : kanbanHtml(); }
 
   function kanbanHtml() {
-    const liste = gefiltert();
-    const w = z.wand;
-    const reiter = w.spalten.map((s) => `<button type="button" class="iw-reiter" data-aktion="iw-zu-spalte" data-spalte="${s.id}">${esc(s.name)} <span>${liste.filter((k) => k.spalte === s.id).length}</span></button>`).join('');
-    const spalten = w.spalten.map((s) => {
-      const kk = liste.filter((k) => k.spalte === s.id);
-      // Durchschnitt der Spalte (aus dem ungefilterten Stand der Zentrale bzw. bei Filter aus den sichtbaren Karten)
-      const st = L.spaltenStatistik(kk, Object.fromEntries(kk.map((k) => [k.id, k.wert])))[s.id];
-      const schnitt = s.mitFortschritt ? (st.schnitt === null ? '<span class="iw-schnitt ohne" title="Noch keine Karte mit Wert">Ø – %</span>' : `<span class="iw-schnitt" title="Durchschnitt der ${st.mitWert} Karte(n) mit Wert${st.ohneWert ? `, ${st.ohneWert} ohne Wert` : ''}">Ø ${st.schnitt} %</span>`) : '';
-      return `<section class="iw-spalte" data-spalte="${s.id}" aria-labelledby="iwk-${s.id}">
-        <header class="iw-spalte-kopf"><h3 id="iwk-${s.id}">${esc(s.name)} <span class="iw-zahl" aria-label="${kk.length} Karten">${kk.length}</span></h3>${schnitt}
-          <p class="iw-spalte-hilfe">${esc(s.hilfe)}</p></header>
-        <ul class="iw-karten" role="list" data-spalte="${s.id}">${kk.map(karteHtml).join('') || '<li class="iw-leer">Keine Karten</li>'}</ul>
+    const h = handy();
+    const je = spaltenKarten();
+    const zahlen = A.unklarZahlen(je);
+    const sichtbar = Object.fromEntries(L.SPALTEN.map((s) => [s.id, sichtbareKarten(je, s.id)]));
+    const reiter = h ? `<div class="iwn-reiter" role="tablist" aria-label="Spalten">${L.SPALTEN.map((s) => {
+      const an = s.id === z.aktiveSpalte;
+      const punkt = s.id === 'funke' && je.funke.length > 0 && !z.klaeren;
+      return `<button type="button" class="iwn-reiter-knopf${an ? ' aktiv' : ''}" role="tab" id="iwr-${s.id}" aria-selected="${an}" aria-controls="iws-${s.id}" data-aktion="iw-zu-spalte" data-spalte="${s.id}">${esc(s.name)} <span class="iwn-reiter-zahl">${sichtbar[s.id].length}</span>${punkt ? '<i class="iwn-hinweispunkt" aria-hidden="true"></i><span class="unsichtbar">, neue Funken</span>' : ''}</button>`;
+    }).join('')}</div>` : '';
+    let leiste = '';
+    if (z.klaeren) {
+      const n = alleSichtbarenUnklar(je).length;
+      leiste = `<div class="iwn-klaerleiste" role="region" aria-label="Stand klären">
+        <p>${ico('kreisFrage')}<span><b>Stand klären</b> · ${zahlen.gesamt} ${zahlen.gesamt === 1 ? 'Karte' : 'Karten'}${h ? ` · hier ${sichtbar[z.aktiveSpalte].length}` : ''}</span>
+          <button type="button" class="iwn-textknopf" data-aktion="iw-klaeren">Fertig</button></p>
+        ${n ? `<button type="button" class="knopf iwn-alle" data-aktion="iw-alle-bestaetigen">${ico('haken')}Alle sichtbaren bestätigen (${n})</button>` : ''}
+      </div>`;
+    }
+    const spalten = L.SPALTEN.map((s) => {
+      const kk = sichtbar[s.id];
+      const nUnklar = zahlen.je[s.id];
+      const archivZu = s.id === 'archiv' && !z.archivOffen && !z.klaeren;
+      const chip = !z.klaeren && nUnklar > 0 ? `<button type="button" class="iwn-chip-klaeren" data-aktion="iw-klaeren" data-spalte="${s.id}">${ico('kreisFrage')}<span>${nUnklar} Stand unklar · Klären</span></button>` : '';
+      const werkzeuge = s.id === 'ausarbeiten' && !z.klaeren ? ausarbeitenWerkzeuge() : '';
+      const ctx = { handy: h, klaeren: z.klaeren, unklarSymbol: A.unklarSymbolErlaubt(je[s.id]) };
+      const leer = z.klaeren ? 'Hier ist nichts zu klären.' : 'Keine Karten';
+      return `<section class="iwn-spalte${archivZu ? ' zu' : ''}" id="iws-${s.id}" data-spalte="${s.id}" ${h ? `role="tabpanel" aria-labelledby="iwr-${s.id}"` : `aria-labelledby="iwk-${s.id}"`} title="${esc(s.hilfe)}">
+        <header class="iwn-spalte-kopf"><h3 id="iwk-${s.id}">${esc(s.name)} <span class="iwn-zahl" aria-label="${kk.length} Karten">${kk.length}</span></h3>${chip}${werkzeuge}</header>
+        ${s.id === 'archiv' && !z.klaeren ? `<button type="button" class="iwn-archiv-knopf" data-aktion="iw-archiv" aria-expanded="${!archivZu}" aria-controls="iwl-archiv">${ico('auf', archivZu ? '' : 'gedreht')}${archivZu ? `Archiv anzeigen` : 'Archiv einklappen'}</button>` : ''}
+        <ul class="iwn-karten" id="iwl-${s.id}" role="list" data-spalte="${s.id}"${archivZu ? ' hidden' : ''}>${kk.map((k) => karteHtml(k, ctx)).join('') || `<li class="iwn-leer">${leer}</li>`}</ul>
       </section>`;
     }).join('');
-    return `<nav class="iw-reiterleiste" aria-label="Zu Spalte springen">${reiter}</nav><div class="iw-brett" id="iwBrettScroll">${spalten}</div>
-      <p class="iw-tipp">Ziehen mit der Maus oder am Griff ⠿ (am Handy auch auf die Reiter oben), „⋮“ für das Menü, auf einer Karte Alt + ← / → zum Verschieben.</p>`;
+    return `${reiter}${leiste}<div class="iwn-brett" id="iwBrettScroll">${spalten}</div>
+      ${h ? '' : '<p class="iwn-tipp">Ziehen am Griff oder an der Karte, „⋮“ für das Menü, Alt + ← / → auf einer Karte verschiebt sie.</p>'}`;
   }
 
-  function karteHtml(k) {
-    const mitF = L.MIT_FORTSCHRITT.includes(k.spalte);
-    const unklar = k.markierungen.includes(L.MARKE_UNKLAR);
-    const meta = [
-      k.projekt ? `<span class="iw-chip projekt" title="Projekt">${esc(k.projekt)}</span>` : '',
-      `<span class="iw-chip quelle q-${esc(k.quelle.replace('ä', 'ae'))}" title="Quelle">${esc(L.QUELLEN[k.quelle] || k.quelle)}</span>`
-    ].join('');
-    return `<li class="iw-karte${unklar ? ' unklar' : ''}" data-id="${esc(k.id)}" data-spalte="${k.spalte}">
-      <span class="iw-griff" data-griff aria-hidden="true" title="Zum Verschieben ziehen">⠿</span>
-      <div class="iw-karte-inhalt">
-        <button type="button" class="iw-titel" data-aktion="iw-oeffnen" data-id="${esc(k.id)}" aria-describedby="iwm-${esc(k.id)}">${unklar ? '<b class="iw-frage" aria-hidden="true">?</b>' : ''}${esc(k.titel)}</button>
-        <div class="iw-meta" id="iwm-${esc(k.id)}"><span class="unsichtbar">Spalte ${esc(SPALTE[k.spalte].name)}. </span>${meta}<span class="iw-bewertung">${punkte(k.wirkung, 'w')}${punkte(k.aufwand, 'a')}</span>
-          ${k.markierungen.length ? `<span class="iw-marken">${k.markierungen.map(markeHtml).join('')}</span>` : ''}</div>
-        ${mitF ? balken(k) : ''}
-        ${k.umsetzenVorschlag ? `<button type="button" class="knopf klein iw-vorschlag" data-aktion="iw-umsetzen" data-id="${esc(k.id)}">✓ 100 % – nach „Umgesetzt“ verschieben?</button>` : ''}
-        ${unklar ? `<button type="button" class="knopf klein iw-bestaetigen" data-aktion="iw-bestaetigen" data-id="${esc(k.id)}">Stand bestätigen</button>` : ''}
-      </div>
-      <button type="button" class="iw-menue" data-aktion="iw-menue" data-id="${esc(k.id)}" aria-haspopup="dialog" aria-label="Verschieben und weitere Aktionen für „${esc(k.titel)}“">⋮</button>
-    </li>`;
+  function ausarbeitenWerkzeuge() {
+    const opt = ['<option value="">Alle Projekte</option>', `<option value="-" ${z.aus.projekt === '-' ? 'selected' : ''}>Ohne Projekt</option>`]
+      .concat(z.wand.projekte.map((p) => `<option value="${esc(p)}" ${z.aus.projekt === p ? 'selected' : ''}>${esc(p)}</option>`));
+    return `<div class="iwn-werkzeuge" role="group" aria-label="Ausarbeiten filtern und sortieren">
+      <label class="iwn-auswahl klein">${ico('filter')}<span class="unsichtbar">Projekt in Ausarbeiten</span><select id="iwAusProjekt">${opt.join('')}</select></label>
+      <button type="button" class="iwn-umschaltknopf${z.aus.sortieren ? ' aktiv' : ''}" data-aktion="iw-sortieren" aria-pressed="${z.aus.sortieren}">${ico(z.aus.sortieren ? 'haken' : 'sortieren')}<span>Wirkung ÷ Aufwand</span></button>
+    </div>`;
+  }
+
+  function alleSichtbarenUnklar(je) {
+    const jeS = je || spaltenKarten();
+    if (handy()) return jeS[z.aktiveSpalte].filter(A.istUnklar);
+    return L.SPALTEN.flatMap((s) => jeS[s.id].filter(A.istUnklar));
   }
 
   function matrixHtml() {
     const liste = gefiltert().filter((k) => k.spalte !== 'archiv');
+    const h = handy();
+    const kz = A.kuerzel(liste);
+    const punkt = (k) => `<li><button type="button" class="iwn-punkt" data-aktion="iw-oeffnen" data-id="${esc(k.id)}" aria-label="${esc(k.titel)} – ${esc(SPALTE[k.spalte].name)}, ${esc(A.waLang(k))}" title="${esc(k.titel)}">${esc(kz[k.id])}</button></li>`;
+    const mini = (k) => `<li><button type="button" class="iwn-mini" data-aktion="iw-oeffnen" data-id="${esc(k.id)}"><span class="iwn-mini-titel">${esc(k.titel)}</span>
+      <span class="iwn-meta">${k.projekt ? `<span class="iwn-projekt">${esc(k.projekt)}</span>` : ''}<span class="iwn-wa"><span aria-hidden="true">${esc(A.waText(k))}</span><span class="unsichtbar">${esc(A.waLang(k))}</span></span><span class="iwn-quelle">${esc(SPALTE[k.spalte].name)}</span></span></button></li>`;
+    const eintrag = h ? punkt : mini;
     const feld = (q) => {
       const kk = liste.filter((k) => L.quadrant(k) === q);
-      return `<section class="iw-quadrant q-${q}" aria-labelledby="iwq-${q}"><h3 id="iwq-${q}">${esc(L.QUADRANTEN[q].name)} <span class="iw-zahl">${kk.length}</span></h3><p class="iw-spalte-hilfe">${esc(L.QUADRANTEN[q].hilfe)}</p>
-        <ul class="iw-mini" role="list">${kk.map(miniHtml).join('') || '<li class="iw-leer">–</li>'}</ul></section>`;
+      return `<section class="iwn-quadrant q-${q}" aria-labelledby="iwq-${q}"><h3 id="iwq-${q}">${esc(L.QUADRANTEN[q].name)} <span class="iwn-zahl">${kk.length}</span></h3><p class="iwn-hilfe">${esc(L.QUADRANTEN[q].hilfe)}</p>
+        <ul class="${h ? 'iwn-punkte' : 'iwn-minis'}" role="list">${kk.map(eintrag).join('') || '<li class="iwn-leer">–</li>'}</ul></section>`;
     };
     const offen = liste.filter((k) => L.quadrant(k) === 'offen');
-    return `<div class="iw-matrix" role="group" aria-label="Matrix Wirkung gegen Aufwand (ohne Archiv)">
-      <div class="iw-achse y" aria-hidden="true"><span>Wirkung hoch</span><span>Wirkung niedrig</span></div>
-      <div class="iw-felder">${feld('treffer')}${feld('wuerfe')}${feld('nebenbei')}${feld('lieberNicht')}</div>
-      <div class="iw-achse x" aria-hidden="true"><span>Aufwand niedrig (1–2)</span><span>Aufwand hoch (3–5)</span></div>
+    const legende = h && liste.length ? `<details class="iwn-legende"><summary>Kürzel erklärt (${liste.length})</summary><dl>${liste.map((k) => `<div><dt>${esc(kz[k.id])}</dt><dd>${esc(k.titel)}</dd></div>`).join('')}</dl></details>` : '';
+    return `<div class="iwn-matrix" role="group" aria-label="Matrix Wirkung gegen Aufwand (ohne Archiv)">
+      <div class="iwn-achse y" aria-hidden="true"><span>Wirkung hoch ↑</span><span>Wirkung niedrig</span></div>
+      <div class="iwn-felder">${feld('treffer')}${feld('wuerfe')}${feld('nebenbei')}${feld('lieberNicht')}</div>
+      <div class="iwn-achse x" aria-hidden="true"><span>Aufwand niedrig (1–2)</span><span>Aufwand hoch (3–5) →</span></div>
     </div>
-    <details class="iw-offen" ${offen.length ? '' : 'hidden'}><summary>${esc(L.QUADRANTEN.offen.name)} (${offen.length}) – Wirkung oder Aufwand fehlt</summary><ul class="iw-mini" role="list">${offen.map(miniHtml).join('')}</ul></details>`;
+    ${offen.length ? `<section class="iwn-offen" aria-labelledby="iwq-offen"><h3 id="iwq-offen">${esc(L.QUADRANTEN.offen.name)} <span class="iwn-zahl">${offen.length}</span></h3><p class="iwn-hilfe">Wirkung oder Aufwand fehlt</p><ul class="${h ? 'iwn-punkte' : 'iwn-minis'}" role="list">${offen.map(eintrag).join('')}</ul></section>` : ''}
+    ${legende}`;
   }
 
-  function miniHtml(k) {
-    return `<li class="iw-minikarte"><button type="button" data-aktion="iw-oeffnen" data-id="${esc(k.id)}"><span class="iw-mini-titel">${esc(k.titel)}</span>
-      <span class="iw-meta">${k.projekt ? `<span class="iw-chip projekt">${esc(k.projekt)}</span>` : ''}<span class="iw-chip">${esc(SPALTE[k.spalte].name)}</span>${punkte(k.wirkung, 'w')}${punkte(k.aufwand, 'a')}</span></button></li>`;
-  }
-
-  // Nur das Brett neu zeichnen (Suche behält den Fokus); Scrollstand bleibt erhalten
-  function brettAktualisieren() {
-    const b = $('#iwBrett');
-    if (!b) return neuZeichnen();
+  // ---------- Neuzeichnen mit Scroll- und Fokus-Stand (Studio ruft merken/wiederherstellen) ----------
+  function merken() {
     const s = $('#iwBrettScroll');
-    const links = s ? s.scrollLeft : 0;
     const oben = {};
-    document.querySelectorAll('.iw-karten').forEach((u) => { oben[u.dataset.spalte] = u.scrollTop; });
-    b.innerHTML = brettHtml();
-    const s2 = $('#iwBrettScroll');
-    if (s2) s2.scrollLeft = links;
-    document.querySelectorAll('.iw-karten').forEach((u) => { if (oben[u.dataset.spalte]) u.scrollTop = oben[u.dataset.spalte]; });
+    document.querySelectorAll('.iwn-karten').forEach((u) => { oben[u.dataset.spalte] = u.scrollTop; });
+    const a = document.activeElement;
+    let fokus = null;
+    if (a && a.id && a.closest && a.closest('.iwn')) fokus = { id: a.id, start: a.selectionStart, ende: a.selectionEnd };
+    else if (a && a.closest && a.closest('.iwn-karte') && a.classList.contains('iwn-titel')) fokus = { karte: a.closest('.iwn-karte').dataset.id };
+    const menue = pop ? { id: pop.knopf.dataset.id || '', kopf: pop.knopf.dataset.aktion === 'iw-kopfmenue' } : null;
+    return { links: s ? s.scrollLeft : 0, oben, fokus, brettOben: $('#iwBrett') ? $('#iwBrett').scrollTop : 0, menue };
   }
-  function neuZeichnen() {
-    if (!sichtbar()) return;
-    const fokus = document.activeElement && document.activeElement.id === 'iwSuche';
+  function wiederherstellen(m) {
     const s = $('#iwBrettScroll');
-    const links = s ? s.scrollLeft : 0;
-    Studio.zeichnen();
-    const s2 = $('#iwBrettScroll');
-    if (s2) s2.scrollLeft = links;
-    if (fokus) { const e = $('#iwSuche'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); }
+    if (s) {
+      if (handy()) s.scrollLeft = L.SPALTEN_IDS.indexOf(z.aktiveSpalte) * s.clientWidth;
+      else s.scrollLeft = m ? m.links : 0;
+    }
+    const b = $('#iwBrett'); if (b && m) b.scrollTop = m.brettOben;
+    if (m) document.querySelectorAll('.iwn-karten').forEach((u) => { if (m.oben[u.dataset.spalte]) u.scrollTop = m.oben[u.dataset.spalte]; });
+    reiterZeigen(false);
+    // Ein offenes Menü überlebt das Neuzeichnen (z. B. neue Daten im Hintergrund)
+    if (m && m.menue) {
+      const k = m.menue.kopf ? $('[data-aktion="iw-kopfmenue"]') : document.querySelector(`.iwn-karte[data-id="${CSS.escape(m.menue.id)}"] [data-aktion="iw-menue"]`);
+      if (k) { if (m.menue.kopf) kopfMenue(k); else kartenMenue(m.menue.id, k); return; }
+    }
+    if (m && m.fokus) {
+      const e = m.fokus.id ? document.getElementById(m.fokus.id) : document.querySelector(`.iwn-karte[data-id="${CSS.escape(m.fokus.karte)}"] .iwn-titel`);
+      if (e) { e.focus({ preventScroll: true }); if (m.fokus.id && e.setSelectionRange && m.fokus.start != null) try { e.setSelectionRange(m.fokus.start, m.fokus.ende); } catch (err) { /* egal */ } }
+    }
+  }
+  function neuZeichnen() { if (sichtbar()) Studio.zeichnen(); }
+  /** Beim Tippen in der Suche nur Brett und Zähler tauschen (das Suchfeld bleibt, wie es ist). */
+  function brettAktualisieren() {
+    if (!sichtbar()) return;
+    if (document.activeElement && document.activeElement.id === 'iwSuche' && $('#iwBrett')) {
+      const m = merken();
+      $('#iwBrett').innerHTML = brettHtml();
+      const k = $('#iwKlaerenFilter'); if (k) k.innerHTML = klaerenFilterHtml();
+      wiederherstellen(Object.assign(m, { fokus: null }));
+      return;
+    }
+    neuZeichnen();
   }
   function ansagen(text) { z.ansage = text; const a = $('#iwAnsage'); if (a) { a.textContent = ''; setTimeout(() => { a.textContent = text; }, 30); } }
 
+  // ---------- Reiter (Handy) ----------
+  function reiterZeigen(sanft) {
+    const leiste = document.querySelector('.iwn-reiter');
+    if (!leiste) return;
+    leiste.querySelectorAll('.iwn-reiter-knopf').forEach((r) => { const an = r.dataset.spalte === z.aktiveSpalte; r.classList.toggle('aktiv', an); r.setAttribute('aria-selected', String(an)); });
+    const r = leiste.querySelector('.iwn-reiter-knopf.aktiv');
+    if (!r) return;
+    // nur so weit rollen, dass der aktive Reiter samt etwas Nachbar sichtbar ist (Funke bleibt beim Start sichtbar)
+    const rand = 28, l = r.offsetLeft - leiste.offsetLeft, re = l + r.offsetWidth;
+    let ziel = leiste.scrollLeft;
+    if (l - rand < ziel) ziel = Math.max(0, l - rand);
+    else if (re + rand > ziel + leiste.clientWidth) ziel = re + rand - leiste.clientWidth;
+    if (ziel !== leiste.scrollLeft) leiste.scrollTo({ left: ziel, behavior: sanft ? 'smooth' : 'auto' });
+  }
+  function zuSpalte(id, sanft = true) {
+    if (!SPALTE[id]) return;
+    z.aktiveSpalte = id;
+    const s = $('#iwBrettScroll');
+    if (s && handy()) s.scrollTo({ left: L.SPALTEN_IDS.indexOf(id) * s.clientWidth, behavior: sanft ? 'smooth' : 'auto' });
+    else { const sp = document.getElementById('iws-' + id); if (sp) sp.scrollIntoView({ behavior: sanft ? 'smooth' : 'auto', inline: 'start', block: 'nearest' }); }
+    reiterZeigen(sanft);
+  }
+
+  // ---------- Meldung mit „Rückgängig“ ----------
+  let meldungTimer = 0;
+  function melden(text, rueck) {
+    clearTimeout(meldungTimer);
+    z.meldung = { text, rueck: rueck || null };
+    const m = $('#iwMeldung'); if (m) m.innerHTML = meldungHtml();
+    meldungTimer = setTimeout(() => { z.meldung = null; const e = $('#iwMeldung'); if (e) e.innerHTML = ''; }, 10000);
+  }
+
   // ---------- Aktionen ----------
-  async function senden(was, body, erfolg) {
+  async function senden(was, body, erfolg, { still = false } = {}) {
     try {
       const r = await zentrale('POST', '/api/ideen/' + was, body);
       if (r && r.wand) z.wand = r.wand;
       if (erfolg) toast(typeof erfolg === 'function' ? erfolg(r && r.ergebnis) : erfolg);
-      if (sichtbar()) brettAktualisieren();
-      return r ? r.ergebnis : null;
+      if (sichtbar() && !still) brettAktualisieren();
+      return r ? (r.ergebnis || true) : null;
     } catch (err) {
       toast('Hat nicht geklappt: ' + netzFehler(err), 6000);
       await laden();
@@ -230,33 +401,35 @@ const Ideenwand = (() => {
     if (!k || !L.spalteNormal(spalte) || k.spalte === spalte) return;
     const alt = k.spalte;
     k.spalte = spalte; // sofort zeigen, die Zentrale bestätigt
+    if (spalte === 'archiv') z.archivOffen = z.archivOffen || false;
     brettAktualisieren();
     ansagen(`„${k.titel}“ nach ${SPALTE[spalte].name} verschoben.`);
     await senden('verschieben', { id, spalte });
-    if (fokus) { const b = document.querySelector(`.iw-karte[data-id="${CSS.escape(id)}"] .iw-titel`); if (b) b.focus(); }
+    if (fokus) { const b = document.querySelector(`.iwn-karte[data-id="${CSS.escape(id)}"] .iwn-titel`); if (b) b.focus(); }
     return alt;
   }
 
   function spaltenAuswahl(name, aktuell) {
-    return `<fieldset class="iw-wahl"><legend>${esc(name)}</legend>${L.SPALTEN.map((s) => `<label><input type="radio" name="spalte" value="${s.id}" ${s.id === aktuell ? 'checked' : ''}> ${esc(s.name)}</label>`).join('')}</fieldset>`;
+    return `<fieldset class="iwn-wahl"><legend>${esc(name)}</legend>${L.SPALTEN.map((s) => `<label><input type="radio" name="spalte" value="${s.id}" ${s.id === aktuell ? 'checked' : ''}> ${esc(s.name)}${s.id === aktuell ? ' <small>(jetzt)</small>' : ''}</label>`).join('')}</fieldset>`;
   }
 
-  async function menue(id) {
+  /** „Verschieben nach …“ – Auswahl der Spalte (aus dem Detail-Blatt, nach Langdruck oder per Menü). */
+  async function verschiebenDialog(id) {
     const k = karte(id);
     if (!k) return;
-    const r = await Studio.dialogOeffnen(`<h2>${esc(k.titel)}</h2>
-      ${spaltenAuswahl('Verschieben nach', k.spalte)}
-      <div class="knopf-reihe" style="flex-direction:row-reverse;justify-content:flex-start">
-        <button class="knopf haupt-knopf" value="verschieben">Verschieben</button>
-        <button class="knopf" value="oeffnen" formnovalidate>Details …</button>
-        <button class="knopf" value="abbrechen" formnovalidate>Abbrechen</button></div>`);
-    if (r.wert === 'verschieben' && r.daten.spalte) await verschieben(id, r.daten.spalte, { fokus: true });
-    else if (r.wert === 'oeffnen') detail(id);
+    $('#dialog').classList.add('iwn-blatt', 'iwn-klein');
+    const r = await Studio.dialogOeffnen(`<div class="iwn-wahl-dialog"><h2>Verschieben nach …</h2><p class="leise">${esc(k.titel)}</p>
+      ${spaltenAuswahl('Spalte', k.spalte)}
+      <div class="knopf-reihe iwn-fussreihe">
+        <button class="knopf" value="abbrechen" formnovalidate>Abbrechen</button>
+        <button class="knopf haupt-knopf" value="verschieben">Verschieben</button></div></div>`);
+    $('#dialog').classList.remove('iwn-blatt', 'iwn-klein');
+    if (r.wert === 'verschieben' && r.daten.spalte) await verschieben(id, r.daten.spalte, { fokus: !handy() });
   }
 
   function prozentFeld(wert) {
     const ohne = wert === null || wert === undefined;
-    return `<div class="iw-regler"><label class="feld"><span>Fortschritt von Hand: <output id="iwProzentAnzeige">${ohne ? 'kein Wert' : wert + ' %'}</output></span>
+    return `<div class="iwn-regler"><label class="feld"><span>Fortschritt von Hand: <output id="iwProzentAnzeige">${ohne ? 'kein Wert' : wert + ' %'}</output></span>
       <input type="range" name="fortschritt" min="0" max="100" step="5" value="${ohne ? 0 : wert}" id="iwProzent" aria-valuetext="${ohne ? 'kein Wert' : wert + ' Prozent'}"></label>
       <label class="check"><input type="checkbox" name="ohneWert" id="iwOhneWert" ${ohne ? 'checked' : ''}> noch kein Wert</label></div>`;
   }
@@ -268,19 +441,51 @@ const Ideenwand = (() => {
     if (o) o.addEventListener('change', zeigen);
   }
 
+  /** Ausführlich bestätigen (aus dem Detail-Blatt): Spalte und Prozent prüfen. */
   async function bestaetigen(id) {
     const k = karte(id);
     if (!k) return;
     const info = k.projektInfo || {};
-    const warten = Studio.dialogOeffnen(`<h2>Stand bestätigen</h2><p class="leise"><b>${esc(k.titel)}</b>${info.beleg ? ' – ' + esc(info.beleg) : ''}</p>
+    $('#dialog').classList.add('iwn-blatt', 'iwn-klein');
+    const warten = Studio.dialogOeffnen(`<div class="iwn-wahl-dialog"><h2>Stand bestätigen</h2><p class="leise"><b>${esc(k.titel)}</b>${info.beleg ? ' – ' + esc(info.beleg) : ''}</p>
       ${spaltenAuswahl('Spalte', k.spalte)}${prozentFeld(k.automatisch ? k.wert : k.fortschritt)}
       <p class="hilfe">Stimmt die Einordnung, genügt „Bestätigen“. Ihre Angaben bleiben auch beim nächsten Einlesen erhalten.</p>
-      <div class="knopf-reihe" style="flex-direction:row-reverse;justify-content:flex-start">
-        <button class="knopf haupt-knopf" value="ja">Bestätigen</button><button class="knopf" value="abbrechen" formnovalidate>Abbrechen</button></div>`);
+      <div class="knopf-reihe iwn-fussreihe">
+        <button class="knopf" value="abbrechen" formnovalidate>Abbrechen</button><button class="knopf haupt-knopf" value="ja">Bestätigen</button></div></div>`);
     reglerVerbinden();
     const r = await warten;
+    $('#dialog').classList.remove('iwn-blatt', 'iwn-klein');
     if (r.wert !== 'ja') return;
-    await senden('bestaetigen', { id, spalte: r.daten.spalte || k.spalte, fortschritt: r.daten.ohneWert === 'on' ? null : Number(r.daten.fortschritt) }, 'Stand bestätigt.');
+    const vorher = { id, markierungen: k.markierungen.slice(), spalte: k.spalte, fortschritt: k.fortschritt };
+    if (await senden('bestaetigen', { id, spalte: r.daten.spalte || k.spalte, fortschritt: r.daten.ohneWert === 'on' ? null : Number(r.daten.fortschritt) })) {
+      melden('Stand bestätigt.', () => rueckgaengig([vorher]));
+    }
+  }
+
+  /** Schnell bestätigen (Ansicht „Stand klären“): Spalte und Wert bleiben, nur „stand unklar“ fällt weg. */
+  async function schnellBestaetigen(ids) {
+    const vorher = ids.map((id) => karte(id)).filter(Boolean).map((k) => ({ id: k.id, markierungen: k.markierungen.slice() }));
+    let ok = 0;
+    for (const v of vorher) if (await senden('bestaetigen', { id: v.id }, '', { still: true })) ok++;
+    brettAktualisieren();
+    if (ok) {
+      melden(ok === 1 ? 'Stand bestätigt.' : `${ok} Karten bestätigt.`, () => rueckgaengig(vorher));
+      ansagen(ok === 1 ? 'Stand bestätigt.' : `${ok} Karten bestätigt.`);
+    }
+    return ok;
+  }
+  async function rueckgaengig(vorher) {
+    for (const v of vorher) await senden('aendern', v, '', { still: true });
+    brettAktualisieren();
+    melden(vorher.length === 1 ? 'Rückgängig gemacht – Stand wieder unklar.' : `Rückgängig gemacht – ${vorher.length} Karten wieder unklar.`);
+    ansagen('Rückgängig gemacht.');
+  }
+  async function alleBestaetigen() {
+    const kk = alleSichtbarenUnklar();
+    if (!kk.length) return;
+    const liste = `<ul class="iwn-rueckfrage-liste">${kk.map((k) => `<li>${esc(k.titel)} <small>(${esc(SPALTE[k.spalte].name)})</small></li>`).join('')}</ul><p class="leise">Spalte und Fortschritt bleiben, wie sie sind. Sie können es danach rückgängig machen.</p>`;
+    if (!(await Studio.bestaetigen(`${kk.length} ${kk.length === 1 ? 'Karte' : 'Karten'} bestätigen?`, liste, `${kk.length} bestätigen`))) return;
+    await schnellBestaetigen(kk.map((k) => k.id));
   }
 
   function verknuepfungenHtml(k) {
@@ -288,9 +493,10 @@ const Ideenwand = (() => {
     if (k.aufgaben.length) z1.push(`<li>${k.aufgaben.length} verknüpfte Aufgabe${k.aufgaben.length === 1 ? '' : 'n'}${k.automatisch && k.herkunft === 'aufgaben' ? ' – ' + esc(k.detail) : ''}</li>`);
     (k.bau || []).forEach((s) => z1.push(`<li>Bau-Sitzung „${esc(s.titel)}“ – ${esc(s.status)}</li>`));
     (k.teams || []).forEach((t) => z1.push(`<li>Team-Auftrag „${esc(t.titel)}“ – ${esc(t.status)}</li>`));
-    return z1.length ? `<ul class="iw-verkn">${z1.join('')}</ul>` : '<p class="leise">Noch nichts verknüpft.</p>';
+    return z1.length ? `<ul class="iwn-verkn">${z1.join('')}</ul>` : '<p class="leise">Noch nichts verknüpft.</p>';
   }
 
+  /** Detail-Blatt: alles zur Karte und alle Aktionen (Handy: von unten, Laptop: Seitenblatt). */
   async function detail(id) {
     const k = karte(id);
     if (!k) return;
@@ -298,69 +504,89 @@ const Ideenwand = (() => {
     const projekte = z.wand.projekte.map((p) => `<option value="${esc(p)}">`).join('');
     const stufen = (name, wert) => `<select name="${name}"><option value="">–</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${wert === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
     const mitF = L.MIT_FORTSCHRITT.includes(k.spalte);
-    const warten = Studio.dialogOeffnen(`<div class="iw-detail">
-      <p class="iw-detail-ober">${esc(SPALTE[k.spalte].name)} · ${esc(L.QUELLEN[k.quelle] || k.quelle)} · erstellt ${esc(datum(k.erstellt))}</p>
-      <label class="feld"><span>Titel</span><input name="titel" required maxlength="160" value="${esc(k.titel)}"></label>
-      ${k.markierungen.length ? `<p class="iw-marken">${k.markierungen.map(markeHtml).join('')}</p>` : ''}
-      <label class="feld"><span>Text</span><textarea name="text" rows="8">${esc(k.text)}</textarea></label>
-      <div class="feld-reihe">
-        <label class="feld"><span>Projekt</span><input name="projekt" list="iwProjekte" value="${esc(k.projekt)}" autocomplete="off"><datalist id="iwProjekte">${projekte}</datalist></label>
-        <label class="feld"><span>Spalte</span><select name="spalte">${L.SPALTEN.map((s) => `<option value="${s.id}" ${s.id === k.spalte ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+    const marken = A.sichtbareMarken(k, { unklarSymbol: true });
+    const sp = (z.wand.spalten || []).find((s) => s.id === k.spalte) || {};
+    const schnitt = mitF && sp.schnitt !== null && sp.schnitt !== undefined ? `<p class="hilfe">Durchschnitt der Spalte ${esc(SPALTE[k.spalte].name)}: ${sp.schnitt} %</p>` : '';
+    const unklar = A.istUnklar(k);
+    const knopf = (wert, icon, text, haupt = false, titel = '') => `<button class="knopf iwn-aktion${haupt ? ' haupt-knopf' : ''}" value="${wert}"${titel ? ` title="${esc(titel)}"` : ''}>${ico(icon)}${esc(text)}</button>`;
+    $('#dialog').classList.add('iwn-blatt');
+    const warten = Studio.dialogOeffnen(`<div class="iwn-blatt-griff" aria-hidden="true"></div>
+      <header class="iwn-blatt-kopf">
+        <p class="iwn-blatt-ober">${esc(SPALTE[k.spalte].name)} · ${esc(L.QUELLEN[k.quelle] || k.quelle)} · erstellt ${esc(datum(k.erstellt))}</p>
+        <label class="iwn-blatt-titel"><span class="unsichtbar">Titel</span><input name="titel" required maxlength="160" value="${esc(k.titel)}"></label>
+        <button class="iwn-icon-knopf iwn-blatt-zu" value="abbrechen" formnovalidate aria-label="Schließen">${ico('zu')}</button>
+      </header>
+      <div class="iwn-blatt-rumpf">
+        ${marken.length ? markenHtml(marken, 'gross') : ''}
+        <section class="iwn-abschnitt" aria-labelledby="iwdA"><h3 id="iwdA">Aktionen</h3><div class="iwn-aktionen">
+          ${knopf('aufgabe', 'aufgabe', 'Als Aufgabe', false, 'Legt eine Aufgabe in Google Tasks an und verknüpft sie')}
+          ${knopf('team', 'team', 'Team ansetzen', k.spalte === 'ausarbeiten', 'MO schlägt ein passendes Ideen-Team vor – Start erst nach Ihrer Freigabe')}
+          ${knopf('bauen', 'hammer', 'Bauen', k.spalte === 'bereit', 'MO bekommt den Bau-Wunsch – es gelten die Regeln für Bau-Sitzungen')}
+          ${unklar ? knopf('bestaetigen', 'kreisFrage', 'Stand bestätigen …') : ''}
+          ${k.umsetzenVorschlag ? knopf('umsetzen', 'kreisHaken', 'Nach Umgesetzt') : ''}
+          ${knopf('verschieben', 'verschieben', 'Verschieben nach …')}
+        </div></section>
+        <section class="iwn-abschnitt" aria-labelledby="iwdF"><h3 id="iwdF">Fortschritt${mitF ? '' : ' <small>(auf der Karte nur in Bereit und Umgesetzt)</small>'}</h3>
+          ${balkenHtml(k, true)}
+          ${k.automatisch ? `<p class="hilfe">Automatisch ${esc(L.HERKUNFT[k.herkunft])}: ${esc(k.detail)}.</p>` : prozentFeld(k.fortschritt)}${schnitt}</section>
+        <div class="feld-reihe">
+          <label class="feld"><span>Wirkung (1–5)</span>${stufen('wirkung', k.wirkung)}</label>
+          <label class="feld"><span>Aufwand (1–5)</span>${stufen('aufwand', k.aufwand)}</label>
+        </div>
+        <div class="feld-reihe">
+          <label class="feld"><span>Projekt</span><input name="projekt" list="iwProjekte" value="${esc(k.projekt)}" autocomplete="off"><datalist id="iwProjekte">${projekte}</datalist></label>
+          <div class="feld"><span>Quelle</span><p class="iwn-wert">${esc(L.QUELLEN[k.quelle] || k.quelle)}</p></div>
+        </div>
+        <label class="feld"><span>Text</span><textarea name="text" rows="7">${esc(k.text)}</textarea></label>
+        <section class="iwn-abschnitt"><h3>Verknüpft</h3>${verknuepfungenHtml(k)}</section>
+        ${info ? `<section class="iwn-abschnitt"><h3>Projektordner</h3><dl class="iwn-info"><dt>Ordner</dt><dd><code>${esc(k.ordner)}</code></dd>
+          <dt>Letzte Arbeit</dt><dd>${esc(datum(info.letzteArbeit))} <small>(${esc(info.letzteArbeitHinweis || '')})</small></dd>
+          <dt>Einordnung</dt><dd>${esc(info.beleg || '')}</dd><dt>Beschreibung aus</dt><dd>${esc(info.beschreibungAus || '–')}</dd></dl></section>` : ''}
       </div>
-      <div class="feld-reihe">
-        <label class="feld"><span>Wirkung (1–5)</span>${stufen('wirkung', k.wirkung)}</label>
-        <label class="feld"><span>Aufwand (1–5)</span>${stufen('aufwand', k.aufwand)}</label>
-      </div>
-      <div class="iw-detail-fortschritt"><p class="abschnitt">Fortschritt${mitF ? '' : ' <small>(sichtbar in Bereit und Umgesetzt)</small>'}</p>
-        ${k.automatisch ? `${balken(k, true)}<p class="hilfe">Automatisch ${esc(L.HERKUNFT[k.herkunft])}: ${esc(k.detail)}.</p>` : prozentFeld(k.fortschritt)}</div>
-      <p class="abschnitt">Verknüpft</p>${verknuepfungenHtml(k)}
-      ${info ? `<p class="abschnitt">Projektordner</p><dl class="iw-info"><dt>Ordner</dt><dd><code>${esc(k.ordner)}</code></dd>
-        <dt>Letzte Arbeit</dt><dd>${esc(datum(info.letzteArbeit))} <small>(${esc(info.letzteArbeitHinweis || '')})</small></dd>
-        <dt>Einordnung</dt><dd>${esc(info.beleg || '')}</dd><dt>Beschreibung aus</dt><dd>${esc(info.beschreibungAus || '–')}</dd></dl>` : ''}
-      <div class="iw-detail-knoepfe">
-        <button class="knopf" value="aufgabe" title="Legt eine Aufgabe in Google Tasks an und verknüpft sie">✓ Als Aufgabe</button>
-        <button class="knopf" value="team" title="MO schlägt ein passendes Ideen-Team vor – Start erst nach Ihrer Freigabe">✦ Team ansetzen</button>
-        <button class="knopf" value="bauen" title="MO bekommt den Bau-Wunsch – es gelten die Regeln für Bau-Sitzungen">⚒ Bauen</button>
-      </div>
-      <div class="knopf-reihe" style="flex-direction:row-reverse;justify-content:flex-start">
-        <button class="knopf haupt-knopf" value="speichern">Speichern</button>
+      <footer class="iwn-blatt-fuss">
+        <button class="knopf gefahr" value="loeschen" formnovalidate>${ico('loeschen')}Löschen …</button>
         <button class="knopf" value="abbrechen" formnovalidate>Schließen</button>
-        <button class="knopf gefahr" value="loeschen" formnovalidate style="margin-right:auto">Löschen …</button>
-      </div></div>`);
-    $('#dialog').classList.add('iw-dialog');
+        <button class="knopf haupt-knopf" value="speichern">Speichern</button>
+      </footer>`);
     reglerVerbinden();
     const r = await warten;
-    $('#dialog').classList.remove('iw-dialog');
-    if (['speichern', 'aufgabe', 'team', 'bauen'].includes(r.wert)) {
+    $('#dialog').classList.remove('iwn-blatt');
+    if (['speichern', 'aufgabe', 'team', 'bauen', 'bestaetigen', 'umsetzen', 'verschieben'].includes(r.wert)) {
       const d = r.daten;
       const neu = { id, titel: (d.titel || '').trim() || k.titel, text: d.text, projekt: (d.projekt || '').trim(), wirkung: d.wirkung || null, aufwand: d.aufwand || null };
-      if (!k.automatisch) neu.fortschritt = d.ohneWert === 'on' ? null : Number(d.fortschritt);
+      if (!k.automatisch && d.fortschritt !== undefined) neu.fortschritt = d.ohneWert === 'on' ? null : Number(d.fortschritt);
       const geaendert = ['titel', 'text', 'projekt', 'wirkung', 'aufwand', 'fortschritt'].some((f) => neu[f] !== undefined && String(neu[f] == null ? '' : neu[f]) !== String(k[f] == null ? '' : k[f]));
       if (geaendert) await senden('aendern', neu, r.wert === 'speichern' ? 'Gespeichert.' : '');
-      if (d.spalte && d.spalte !== k.spalte) await verschieben(id, d.spalte);
     }
     if (r.wert === 'aufgabe') await senden('aufgabe', { id }, (e) => e && e.id ? 'Aufgabe angelegt und verknüpft.' : 'Aufgabe angelegt.');
-    if (r.wert === 'team') { await senden('team', { id }, 'MO stellt ein passendes Team zusammen – Start erst nach Ihrer Freigabe.'); chatZeigen(); }
-    if (r.wert === 'bauen') { await senden('bauen', { id }, 'MO hat den Bau-Wunsch.'); chatZeigen(); }
+    if (r.wert === 'team') await team(id);
+    if (r.wert === 'bauen') await bauen(id);
+    if (r.wert === 'bestaetigen') await bestaetigen(id);
+    if (r.wert === 'umsetzen') await verschieben(id, 'umgesetzt');
+    if (r.wert === 'verschieben') await verschiebenDialog(id);
     if (r.wert === 'loeschen') {
       if (await Studio.bestaetigen('Karte löschen?', `„${esc(k.titel)}“<p class="leise">Steht die Idee auch in der Google-Tabelle, wird sie dort ebenfalls gelöscht. Das lässt sich nicht rückgängig machen.</p>`, 'Löschen', true)) {
         await senden('loeschen', { id }, 'Karte gelöscht.');
       }
     }
   }
+  async function team(id) { await senden('team', { id }, 'MO stellt ein passendes Team zusammen – Start erst nach Ihrer Freigabe.'); chatZeigen(); }
+  async function bauen(id) { await senden('bauen', { id }, 'MO hat den Bau-Wunsch.'); chatZeigen(); }
 
   function chatZeigen() { if (!document.body.classList.contains('chat-offen')) { const k = $('#chatKnopf'); if (k && getComputedStyle(k).display !== 'none') k.click(); } }
 
   async function plus() {
     const projekte = z.wand.projekte.map((p) => `<option value="${esc(p)}">`).join('');
     const stufen = (name) => `<select name="${name}"><option value="">–</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}">${n}</option>`).join('')}</select>`;
-    const r = await Studio.dialogOeffnen(`<h2>Neue Idee</h2>
+    $('#dialog').classList.add('iwn-blatt', 'iwn-klein');
+    const r = await Studio.dialogOeffnen(`<div class="iwn-wahl-dialog"><h2>Neuer Funke</h2>
       <label class="feld"><span>Titel</span><input name="titel" required maxlength="160"></label>
       <label class="feld"><span>Beschreibung (optional)</span><textarea name="text" rows="4"></textarea></label>
       <div class="feld-reihe"><label class="feld"><span>Projekt</span><input name="projekt" list="iwProjekteNeu" autocomplete="off"><datalist id="iwProjekteNeu">${projekte}</datalist></label>
         <label class="feld"><span>Spalte</span><select name="spalte">${L.SPALTEN.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label></div>
       <div class="feld-reihe"><label class="feld"><span>Wirkung (1–5)</span>${stufen('wirkung')}</label><label class="feld"><span>Aufwand (1–5)</span>${stufen('aufwand')}</label></div>
-      <div class="knopf-reihe" style="flex-direction:row-reverse;justify-content:flex-start"><button class="knopf haupt-knopf" value="speichern">Anlegen</button><button class="knopf" value="abbrechen" formnovalidate>Abbrechen</button></div>`);
+      <div class="knopf-reihe iwn-fussreihe"><button class="knopf" value="abbrechen" formnovalidate>Abbrechen</button><button class="knopf haupt-knopf" value="speichern">Anlegen</button></div></div>`);
+    $('#dialog').classList.remove('iwn-blatt', 'iwn-klein');
     if (r.wert !== 'speichern') return;
     const d = r.daten;
     await senden('neu', { titel: d.titel.trim(), text: d.text.trim() || d.titel.trim(), projekt: d.projekt.trim(), spalte: d.spalte, wirkung: d.wirkung || null, aufwand: d.aufwand || null, quelle: 'manuell' }, 'Idee angelegt.');
@@ -371,36 +597,116 @@ const Ideenwand = (() => {
     await senden('einlesen', {}, (e) => e ? `Projektordner eingelesen: ${e.neu.length} neu, ${e.aktualisiert.length} aktualisiert, ${e.unveraendert} unverändert${e.fehlt && e.fehlt.length ? `, ${e.fehlt.length} fehlen` : ''}.` : 'Eingelesen.');
   }
 
+  // ---------- Aufklapp-Menü (⋮ an der Karte und in der Kopfzeile) ----------
+  let pop = null;
+  function menueZu(fokusZurueck) {
+    if (!pop) return;
+    const { el, knopf } = pop;
+    pop = null;
+    el.remove();
+    if (knopf && knopf.isConnected) { knopf.setAttribute('aria-expanded', 'false'); if (fokusZurueck) knopf.focus(); }
+  }
+  function menueAuf(knopf, titel, eintraege) {
+    menueZu(false);
+    const wurzel = knopf.closest('.iwn');
+    if (!wurzel) return;
+    const el = document.createElement('div');
+    el.className = 'iwn-pop';
+    el.setAttribute('role', 'menu');
+    el.setAttribute('aria-label', titel);
+    el.innerHTML = eintraege.map((e) => e.gruppe ? `<p class="iwn-pop-gruppe" role="presentation">${esc(e.gruppe)}</p>`
+      : `<button type="button" role="menuitem" tabindex="-1" class="iwn-pop-eintrag" data-aktion="iw-m" data-was="${e.was}" data-id="${esc(e.id || '')}" data-ziel="${e.ziel || ''}">${ico(e.icon)}<span>${esc(e.text)}</span></button>`).join('');
+    wurzel.appendChild(el);
+    const w = wurzel.getBoundingClientRect(), k = knopf.getBoundingClientRect();
+    const breite = el.offsetWidth, hoehe = el.offsetHeight;
+    let links = k.right - w.left - breite; if (links < 4) links = 4;
+    let oben = k.bottom - w.top + 4;
+    if (k.bottom + hoehe + 8 > Math.min(innerHeight, w.bottom + 40) && k.top - hoehe - 4 > 0) oben = k.top - w.top - hoehe - 4;
+    el.style.left = links + 'px'; el.style.top = oben + 'px';
+    knopf.setAttribute('aria-expanded', 'true');
+    pop = { el, knopf };
+    const erste = el.querySelector('[role="menuitem"]'); if (erste) erste.focus();
+  }
+  function kartenMenue(id, knopf) {
+    const k = karte(id);
+    if (!k) return;
+    const p = PRIMAER[k.spalte] || {};
+    const e = [{ was: 'oeffnen', id, icon: 'pfeilRechts', text: 'Details öffnen' }, { was: 'aufgabe', id, icon: 'aufgabe', text: 'Als Aufgabe' }];
+    if (p.was !== 'team') e.push({ was: 'team', id, icon: 'team', text: 'Team ansetzen' });
+    if (p.was !== 'bauen') e.push({ was: 'bauen', id, icon: 'hammer', text: 'Bauen' });
+    if (A.istUnklar(k)) e.push({ was: 'bestaetigen', id, icon: 'kreisFrage', text: 'Stand bestätigen …' });
+    if (k.umsetzenVorschlag) e.push({ was: 'verschieben', id, ziel: 'umgesetzt', icon: 'kreisHaken', text: '100 % – nach Umgesetzt' });
+    e.push({ gruppe: 'Verschieben nach …' });
+    L.SPALTEN.filter((s) => s.id !== k.spalte).forEach((s) => e.push({ was: 'verschieben', id, ziel: s.id, icon: 'verschieben', text: s.name }));
+    menueAuf(knopf, `Aktionen für „${k.titel}“`, e);
+  }
+  function kopfMenue(knopf) {
+    const e = [];
+    if (handy()) e.push({ was: 'filter', icon: 'suche', text: 'Suchen und filtern …' });
+    e.push({ was: 'einlesen', icon: 'neu', text: '⟳ Projekte neu einlesen' });
+    menueAuf(knopf, 'Weitere Funktionen', e);
+  }
+  async function menueAusfuehren(el) {
+    const { was, id, ziel } = el.dataset;
+    menueZu(was === 'verschieben' && false);
+    switch (was) {
+      case 'oeffnen': return detail(id);
+      case 'aufgabe': return senden('aufgabe', { id }, (e) => e && e.id ? 'Aufgabe angelegt und verknüpft.' : 'Aufgabe angelegt.');
+      case 'team': return team(id);
+      case 'bauen': return bauen(id);
+      case 'bestaetigen': return bestaetigen(id);
+      case 'verschieben': return verschieben(id, ziel, { fokus: true });
+      case 'filter': z.filterOffen = true; neuZeichnen(); { const s = $('#iwSuche'); if (s) s.focus(); } return;
+      case 'einlesen': return einlesen();
+      default: return null;
+    }
+  }
+
+  async function primaer(id) {
+    const k = karte(id);
+    const p = k && PRIMAER[k.spalte];
+    if (!p) return;
+    if (p.was === 'verschieben') return verschieben(id, p.ziel, { fokus: true });
+    if (p.was === 'team') return team(id);
+    if (p.was === 'bauen') return bauen(id);
+  }
+
   function klick(el, ev) {
-    if (Date.now() < z.sperreKlick) { ev.preventDefault(); return; }
+    if (brett.gesperrt()) { ev.preventDefault(); return; }
     const id = el.dataset.id;
     switch (el.dataset.aktion) {
       case 'iw-ansicht': z.ansicht = el.dataset.wert; try { localStorage.setItem('studio.ideenAnsicht', z.ansicht); } catch (e) { /* egal */ } neuZeichnen(); break;
       case 'iw-oeffnen': detail(id); break;
-      case 'iw-menue': menue(id); break;
-      case 'iw-bestaetigen': bestaetigen(id); break;
-      case 'iw-umsetzen': verschieben(id, 'umgesetzt', { fokus: true }); break;
-      case 'iw-plus': plus(); break;
-      case 'iw-einlesen': einlesen(); break;
-      case 'iw-neu-laden': z.wand = null; laden(); neuZeichnen(); break;
-      case 'iw-thema': {
-        const naechstes = { auto: 'hell', hell: 'dunkel', dunkel: 'auto' }[themaWahl()];
-        try { localStorage.setItem(THEMA, naechstes); } catch (e) { /* egal */ }
-        neuZeichnen(); toast('Darstellung: ' + { auto: 'automatisch (wie das Gerät)', hell: 'hell', dunkel: 'dunkel' }[naechstes]); break;
-      }
-      case 'iw-zu-spalte': {
-        const s = document.querySelector(`.iw-spalte[data-spalte="${el.dataset.spalte}"]`);
-        if (s) { s.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' }); const h = s.querySelector('h3'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
-        // Reiter mittig in die Leiste holen, damit die Nachbarn (auch als Ablageziel) sichtbar sind
-        const leiste = el.parentElement;
-        if (leiste) leiste.scrollTo({ left: Math.max(0, el.offsetLeft - (leiste.clientWidth - el.offsetWidth) / 2), behavior: 'smooth' });
+      case 'iw-menue': if (pop && pop.knopf === el) menueZu(true); else kartenMenue(id, el); break;
+      case 'iw-kopfmenue': if (pop && pop.knopf === el) menueZu(true); else kopfMenue(el); break;
+      case 'iw-m': menueAusfuehren(el); break;
+      case 'iw-primaer': primaer(id); break;
+      case 'iw-schnell-bestaetigen': schnellBestaetigen([id]); break;
+      case 'iw-alle-bestaetigen': alleBestaetigen(); break;
+      case 'iw-rueckgaengig': { const m = z.meldung; if (m && m.rueck) { z.meldung = null; const e = $('#iwMeldung'); if (e) e.innerHTML = ''; m.rueck(); } break; }
+      case 'iw-klaeren': {
+        z.klaeren = !z.klaeren;
+        if (z.klaeren) {
+          if (el.dataset.spalte) z.aktiveSpalte = el.dataset.spalte;
+          else if (handy()) { const je = spaltenKarten(); if (!je[z.aktiveSpalte].some(A.istUnklar)) { const s = L.SPALTEN.find((x) => je[x.id].some(A.istUnklar)); if (s) z.aktiveSpalte = s.id; } }
+        }
+        neuZeichnen();
+        if (z.klaeren && !handy() && el.dataset.spalte) zuSpalte(el.dataset.spalte, false);
+        ansagen(z.klaeren ? 'Ansicht „Stand klären“: nur Karten mit unklarem Stand.' : 'Alle Karten.');
         break;
       }
+      case 'iw-archiv': z.archivOffen = !z.archivOffen; neuZeichnen(); break;
+      case 'iw-sortieren': z.aus.sortieren = !z.aus.sortieren; neuZeichnen(); break;
+      case 'iw-filter-zu': z.filterOffen = false; neuZeichnen(); break;
+      case 'iw-filter-weg': z.filter = { projekt: '', quelle: '', suche: '' }; neuZeichnen(); break;
+      case 'iw-plus': plus(); break;
+      case 'iw-neu-laden': z.wand = null; laden(); neuZeichnen(); break;
+      case 'iw-zu-spalte': zuSpalte(el.dataset.spalte); break;
       default: break;
     }
   }
 
-  // ---------- Filter & Suche ----------
+  // ---------- Filter, Suche, Wischen, Menü-Tastatur ----------
   const inhalt = $('#inhalt');
   inhalt.addEventListener('input', (ev) => {
     if (!sichtbar()) return;
@@ -410,114 +716,69 @@ const Ideenwand = (() => {
     if (!sichtbar()) return;
     if (ev.target.id === 'iwProjekt') { z.filter.projekt = ev.target.value; brettAktualisieren(); }
     if (ev.target.id === 'iwQuelle') { z.filter.quelle = ev.target.value; brettAktualisieren(); }
+    if (ev.target.id === 'iwAusProjekt') { z.aus.projekt = ev.target.value; brettAktualisieren(); }
   });
-
-  // ---------- Tastatur: Alt + ← / → verschiebt die fokussierte Karte ----------
+  // Wischen am Handy: die Spalte, die nach dem Einrasten sichtbar ist, wird der aktive Reiter
+  let wischTimer = 0;
+  inhalt.addEventListener('scroll', (ev) => {
+    if (!sichtbar() || ev.target.id !== 'iwBrettScroll' || !handy()) return;
+    clearTimeout(wischTimer);
+    wischTimer = setTimeout(() => {
+      const s = ev.target;
+      const id = L.SPALTEN_IDS[Math.max(0, Math.min(L.SPALTEN_IDS.length - 1, Math.round(s.scrollLeft / Math.max(1, s.clientWidth))))];
+      if (id && id !== z.aktiveSpalte) {
+        z.aktiveSpalte = id; reiterZeigen(true);
+        if (z.klaeren) { const n = $('.iwn-klaerleiste'); if (n) brettAktualisieren(); }
+      }
+    }, 90);
+  }, true);
   inhalt.addEventListener('keydown', (ev) => {
-    if (!sichtbar() || !ev.altKey || !['ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
-    const li = ev.target.closest && ev.target.closest('.iw-karte');
-    if (!li) return;
-    const i = L.SPALTEN_IDS.indexOf(li.dataset.spalte) + (ev.key === 'ArrowRight' ? 1 : -1);
-    if (i < 0 || i >= L.SPALTEN_IDS.length) return;
-    ev.preventDefault();
-    verschieben(li.dataset.id, L.SPALTEN_IDS[i], { fokus: true });
+    if (!pop || !pop.el.contains(ev.target)) return;
+    const eintraege = [...pop.el.querySelectorAll('[role="menuitem"]')];
+    const i = eintraege.indexOf(document.activeElement);
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); menueZu(true); }
+    else if (ev.key === 'ArrowDown') { ev.preventDefault(); eintraege[(i + 1) % eintraege.length].focus(); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); eintraege[(i - 1 + eintraege.length) % eintraege.length].focus(); }
+    else if (ev.key === 'Home') { ev.preventDefault(); eintraege[0].focus(); }
+    else if (ev.key === 'End') { ev.preventDefault(); eintraege[eintraege.length - 1].focus(); }
+    else if (ev.key === 'Tab') menueZu(false);
   });
+  document.addEventListener('pointerdown', (ev) => { if (pop && !pop.el.contains(ev.target) && ev.target !== pop.knopf && !(pop.knopf.contains && pop.knopf.contains(ev.target))) menueZu(false); }, true);
+  if (schmal.addEventListener) schmal.addEventListener('change', () => { menueZu(false); neuZeichnen(); });
 
-  // ---------- Ziehen (Maus: ganze Karte; Touch/Stift: am Griff) ----------
-  const SCHWELLE = 6;
-  inhalt.addEventListener('pointerdown', (ev) => {
-    if (!sichtbar() || z.ansicht !== 'kanban' || ev.button > 0) return;
-    const li = ev.target.closest('.iw-karte');
-    if (!li) return;
-    const amGriff = !!ev.target.closest('[data-griff]');
-    if (ev.pointerType !== 'mouse' && !amGriff) return;            // Touch: Wischen scrollt, Ziehen nur am Griff
-    if (!amGriff && ev.target.closest('button, a, input, select, textarea')) {
-      // Maus auf Titel-Knopf: Ziehen erlaubt, aber erst nach Bewegung – Klick öffnet weiterhin die Details
-      if (!ev.target.closest('.iw-titel')) return;
+  // ---------- Ziehen (Laptop: Griff oder ganze Karte; Handy: Langdruck) und Alt + ← / → – gemeinsamer Baustein ----------
+  const brett = BrettZiehen.einrichten({
+    wurzel: inhalt,
+    an: () => sichtbar() && z.ansicht === 'kanban',
+    karte: '.iwn-karte',
+    titel: '.iwn-titel',
+    ziele: '.iwn-spalte, .iwn-reiter-knopf',
+    langdruck: 450,
+    scroller: () => $('#iwBrettScroll'),
+    spalten: () => L.SPALTEN_IDS,
+    verschieben: (id, ziel, { fokus }) => verschieben(id, ziel, { fokus }),
+    ohneZiel: (id) => verschiebenDialog(id),
+    an_geist: (g, li) => {
+      // Das Abbild hängt am <body>: Farben der Wand übernehmen, Hintergrund deckend aus der Schublade
+      const quelle = getComputedStyle(li.closest('.iwn') || li);
+      for (const v of ['--text', '--text-2', '--text-3', '--kante', '--kante-hell', '--glas-hell', '--ok', '--iwn-rand', '--iwn-fokus']) g.style.setProperty(v, quelle.getPropertyValue(v));
+      const m = (getComputedStyle($('#schublade')).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+      if (m.length >= 3) g.style.background = `linear-gradient(var(--glas-hell), var(--glas-hell)), rgb(${m[0]}, ${m[1]}, ${m[2]})`;
+      g.style.color = quelle.getPropertyValue('--text');
     }
-    z.ziehen = { id: li.dataset.id, von: li.dataset.spalte, x: ev.clientX, y: ev.clientY, li, aktiv: false, pointerId: ev.pointerId, art: ev.pointerType, ziel: null };
-    if (amGriff) { ev.preventDefault(); try { li.setPointerCapture(ev.pointerId); } catch (e) { /* egal */ } }
   });
-
-  function ziehenStarten(ev) {
-    const zz = z.ziehen;
-    const r = zz.li.getBoundingClientRect();
-    const geist = zz.li.cloneNode(true);
-    geist.classList.add('iw-geist');
-    geist.setAttribute('aria-hidden', 'true');
-    geist.style.width = r.width + 'px';
-    document.body.appendChild(geist);
-    zz.geist = geist; zz.dx = ev.clientX - r.left; zz.dy = ev.clientY - r.top; zz.aktiv = true;
-    zz.li.classList.add('iw-zieht');
-    document.body.classList.add('iw-ziehen-aktiv');
-    try { zz.li.setPointerCapture(zz.pointerId); } catch (e) { /* egal */ }
-  }
-
-  // Ziel: eine Spalte oder (Handy) ein Spalten-Reiter oben
-  function zielSpalte(x, y) {
-    const unter = document.elementsFromPoint(x, y).find((e) => e.classList && (e.classList.contains('iw-spalte') || e.classList.contains('iw-reiter')));
-    return unter ? unter.dataset.spalte : null;
-  }
-
-  let rollen = 0;
-  function randRollen(x) {
-    const brett = $('#iwBrettScroll');
-    if (!brett) return;
-    const r = brett.getBoundingClientRect();
-    cancelAnimationFrame(rollen);
-    const tempo = x < r.left + 50 ? -14 : x > r.right - 50 ? 14 : 0;
-    if (!tempo) return;
-    const schritt = () => { brett.scrollLeft += tempo; if (z.ziehen && z.ziehen.aktiv) rollen = requestAnimationFrame(schritt); };
-    rollen = requestAnimationFrame(schritt);
-  }
-
-  document.addEventListener('pointermove', (ev) => {
-    const zz = z.ziehen;
-    if (!zz || ev.pointerId !== zz.pointerId) return;
-    if (!zz.aktiv) {
-      if (Math.hypot(ev.clientX - zz.x, ev.clientY - zz.y) < SCHWELLE) return;
-      ziehenStarten(ev);
-    }
-    ev.preventDefault();
-    zz.geist.style.transform = `translate(${ev.clientX - zz.dx}px, ${ev.clientY - zz.dy}px) rotate(1.5deg)`;
-    const ziel = zielSpalte(ev.clientX, ev.clientY);
-    if (ziel !== zz.ziel) {
-      document.querySelectorAll('.iw-ziel').forEach((s) => s.classList.remove('iw-ziel'));
-      if (ziel) document.querySelectorAll(`.iw-spalte[data-spalte="${ziel}"], .iw-reiter[data-spalte="${ziel}"]`).forEach((s) => s.classList.add('iw-ziel'));
-      zz.ziel = ziel;
-    }
-    randRollen(ev.clientX);
-  }, { passive: false });
-
-  function ziehenBeenden(ev, abbrechen) {
-    const zz = z.ziehen;
-    if (!zz || (ev && ev.pointerId !== zz.pointerId)) return;
-    z.ziehen = null;
-    cancelAnimationFrame(rollen);
-    if (!zz.aktiv) return;
-    zz.geist.remove();
-    zz.li.classList.remove('iw-zieht');
-    document.body.classList.remove('iw-ziehen-aktiv');
-    document.querySelectorAll('.iw-ziel').forEach((s) => s.classList.remove('iw-ziel'));
-    z.sperreKlick = Date.now() + 400; // der Klick nach dem Loslassen öffnet nicht die Details
-    if (!abbrechen && zz.ziel && zz.ziel !== zz.von) verschieben(zz.id, zz.ziel);
-  }
-  document.addEventListener('pointerup', (ev) => ziehenBeenden(ev, false));
-  document.addEventListener('pointercancel', (ev) => ziehenBeenden(ev, true));
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && z.ziehen && z.ziehen.aktiv) { ev.stopPropagation(); ziehenBeenden(null, true); } }, true);
-  // Touch am Griff: Seite darf dabei nicht scrollen
-  inhalt.addEventListener('touchmove', (ev) => { if (z.ziehen && z.ziehen.aktiv) ev.preventDefault(); }, { passive: false });
 
   // ---------- Auffrischen ----------
-  window.addEventListener('mo:ideen', () => { if (sichtbar() && !z.ziehen && !$('#dialog').open) laden(); });
-  document.addEventListener('studio:ansicht', themaAnwenden);
+  window.addEventListener('mo:ideen', () => { if (sichtbar() && !brett.zieht && !$('#dialog').open) laden(); });
 
   Studio.ansichtRegistrieren('ideen', {
-    zeichnen() { return zeichnen(); },
+    zeichnen() { if (pop) { pop.el.remove(); pop = null; } return zeichnen(); },
     klick,
-    geoeffnet() { z.wand = z.wand || null; laden(); }
+    merken,
+    wiederherstellen,
+    geoeffnet() { z.aktiveSpalte = 'bereit'; z.klaeren = false; laden(); }
   });
 
-  return { laden, get zustand() { return z; }, verschieben };
+  return { laden, get zustand() { return z; }, verschieben, detail, zuSpalte };
 })();
 window.Ideenwand = Ideenwand;

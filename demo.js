@@ -26,7 +26,18 @@ const DemoStudio = (() => {
     { id: 'a5', titel: 'Reisekosten einreichen', faellig: null, prio: 3, dauer: 15, notizen: '' },
     { id: 'a6', titel: 'Website-Texte gegenlesen', faellig: datumPlusTage_(h, 2), prio: 2, dauer: 30, notizen: '' }
   ];
-  const erledigt = [{ id: 'a0', titel: 'Rechnung an Kunde Schulz geschickt', faellig: h, prio: 2, dauer: 10, erledigt: true }];
+  aufgaben.push(
+    { id: 'a7', titel: 'Vertrag Kanzlei Berger prüfen', faellig: datumPlusTage_(h, 1), prio: 1, dauer: 60, notizen: '' },
+    { id: 'a8', titel: 'Rückmeldung Druckerei zu den Flyern', faellig: datumPlusTage_(h, -1), prio: 2, dauer: 15, notizen: 'Wartet auf das Angebot der Druckerei.' },
+    { id: 'a9', titel: 'Newsletter Dezember entwerfen', faellig: datumPlusTage_(h, 4), prio: 3, dauer: 45, notizen: '' }
+  );
+  // Erledigte mit Datum (wie das aktuelle Google-Skript sie liefert): heute, in den letzten Tagen und ältere
+  const erledigt = [
+    { id: 'a0', titel: 'Rechnung an Kunde Schulz geschickt', faellig: h, prio: 2, dauer: 10, erledigt: true, erledigtAm: h },
+    { id: 'a10', titel: 'Steuerberater Termin bestätigt', faellig: datumPlusTage_(h, -2), prio: 1, dauer: 10, erledigt: true, erledigtAm: datumPlusTage_(h, -2) },
+    { id: 'a11', titel: 'Fotos für die Website ausgewählt', faellig: null, prio: 3, dauer: 30, erledigt: true, erledigtAm: datumPlusTage_(h, -5) },
+    { id: 'a12', titel: 'Jahresabo Cloud gekündigt', faellig: datumPlusTage_(h, -12), prio: 2, dauer: 15, erledigt: true, erledigtAm: datumPlusTage_(h, -12) }
+  ];
   let briefing = null, letzteArt = 'frage';
   let ideen = [
     { id: 'i1', text: 'Newsletter mit Kundenstimmen starten', erstellt: datumPlusTage_(h, -3) + 'T19:12' },
@@ -51,10 +62,10 @@ const DemoStudio = (() => {
       const tt = termine.filter((t) => t.datum === h).map(terminVoll);
       const plan = planErstellen_({
         datum: h, istHeute: true, jetztMin: jetztMin(), arbeitsbeginn: p.arbeitsbeginn, arbeitsende: p.arbeitsende,
-        termine: tt, aufgaben, wichtigeMails: mails.filter((m) => m.wichtig).length, erledigtHeute: erledigt.length, ideenAnzahl: ideen.length
+        termine: tt, aufgaben, wichtigeMails: mails.filter((m) => m.wichtig).length, erledigtHeute: erledigt.filter((a) => a.erledigtAm === h).length, ideenAnzahl: ideen.length
       });
       return {
-        datum: h, jetztMin: jetztMin(), termine: tt, aufgaben: { offen: aufgaben.slice(), erledigtHeute: erledigt.slice() },
+        datum: h, jetztMin: jetztMin(), termine: tt, aufgaben: { offen: aufgaben.slice(), erledigtHeute: erledigt.filter((a) => a.erledigtAm === h), erledigtZuletzt: erledigt.slice() },
         mails: mails.slice(), ideenAnzahl: ideen.length, plan, probleme: [],
         claude: { online: true, briefing }
       };
@@ -82,8 +93,8 @@ const DemoStudio = (() => {
       return a;
     },
     'aufgabe.erledigt': (p) => {
-      if (p.erledigt) { const i = aufgaben.findIndex((x) => x.id === p.id); const [a] = aufgaben.splice(i, 1); a.erledigt = true; erledigt.push(a); return a; }
-      const i = erledigt.findIndex((x) => x.id === p.id); const [a] = erledigt.splice(i, 1); a.erledigt = false; aufgaben.push(a); return a;
+      if (p.erledigt) { const i = aufgaben.findIndex((x) => x.id === p.id); if (i < 0) throw new Error('Aufgabe nicht gefunden.'); const [a] = aufgaben.splice(i, 1); a.erledigt = true; a.erledigtAm = h; erledigt.unshift(a); return a; }
+      const i = erledigt.findIndex((x) => x.id === p.id); if (i < 0) throw new Error('Aufgabe nicht gefunden.'); const [a] = erledigt.splice(i, 1); a.erledigt = false; a.erledigtAm = null; aufgaben.push(a); return a;
     },
     'aufgabe.loeschen': (p) => { aufgaben.splice(aufgaben.findIndex((x) => x.id === p.id), 1); return { geloescht: p.id }; },
     'ideen.liste': () => ideen.slice(),

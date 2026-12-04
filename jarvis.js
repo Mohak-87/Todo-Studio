@@ -114,6 +114,7 @@ const Jarvis = (() => {
             continue;
           }
           if (e.art === 'ideen') { window.dispatchEvent(new CustomEvent('mo:ideen')); continue; } // Ideen-Wand auffrischen
+          if (e.art === 'aufgaben') { window.dispatchEvent(new CustomEvent('mo:aufgaben')); continue; } // Aufgaben-Board auffrischen
           if (e.art === 'veroeffentlichen') { j.umbauSchritt = e.text; umbauLaden(); }
           if (e.art === 'chat' && e.nachricht) nachrichtEmpfangen(e.nachricht);
           else auffrischen = true;
@@ -144,10 +145,11 @@ const Jarvis = (() => {
     j.gezeigt.add(m.id);
     if (m.von === 'jarvis') { j.teil = null; if (j.zustand && j.zustand.jarvis) j.zustand.jarvis.status = 'bereit'; }
     if (j.zustand) j.zustand.chat.push(m);
-    // Spricht MO über Orte (Nachrichten, Länder, Städte), erscheint die Erdkugel – nur bei frischen Nachrichten
-    if (m.von === 'jarvis' && Array.isArray(m.orte) && m.orte.length && window.Wolke && Wolke.globus && Date.now() - Date.parse(m.zeit || 0) < 120000) {
-      Wolke.globus(m.orte);
-      if (innerWidth <= 860) chatUmschalten(false); // Handy: die Kugel braucht den Platz, die Antwort bleibt im Chat
+    // Weltkugel öffnet sich von selbst nur auf ausdrücklichen Wunsch oder bei einer Themenfrage (frische Nachricht);
+    // Lagebericht, Reisen und Termine bekommen nur das Kugel-Symbol (Regeln: WeltLogik.oeffnetVonSelbst)
+    if (window.Weltkugel && WeltLogik.oeffnetVonSelbst(m)) {
+      if (Array.isArray(m.orte) && m.orte.length) Weltkugel.nachrichtOeffnen(m);
+      else if (!Weltkugel.offen) Weltkugel.lageOeffnen();
     }
     // „sprechen“ ist reiner Text; fehlt er, wird eine kurze Antwort ohne Markdown-Zeichen vorgelesen
     if (m.von === 'jarvis') {
@@ -365,7 +367,7 @@ const Jarvis = (() => {
     const zeit = new Date(m.zeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     const hinweis = m.imBriefkasten ? '<span class="briefkasten-hinweis">⏳ im Briefkasten – MO bearbeitet das, sobald die Zentrale läuft</span>'
       : m.nachgereicht ? `<span class="briefkasten-hinweis">✉ unterwegs geschrieben um ${esc(new Date(m.nachgereicht).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))}</span>` : '';
-    const extras = `${m.prompt ? `<div class="prompt-block"><div class="prompt-kopf"><span>Prompt</span><button class="knopf klein" data-j="prompt-kopieren" data-id="${esc(m.id)}">Kopieren</button></div><pre>${esc(m.prompt)}</pre></div>` : ''}${Array.isArray(m.orte) && m.orte.length ? `<button class="knopf klein erde-knopf" data-j="erde-zeigen" data-id="${esc(m.id)}">🌍 Auf der Erde zeigen</button>` : ''}${aktionenHtml(m)}<span class="zeit">${zeit}</span>`;
+    const extras = `${m.prompt ? `<div class="prompt-block"><div class="prompt-kopf"><span>Prompt</span><button class="knopf klein" data-j="prompt-kopieren" data-id="${esc(m.id)}">Kopieren</button></div><pre>${esc(m.prompt)}</pre></div>` : ''}${window.WeltLogik && WeltLogik.hatKugelSymbol(m) ? `<button class="knopf klein erde-knopf" data-j="erde-zeigen" data-id="${esc(m.id)}" title="Auf der Weltkugel zeigen" aria-label="Auf der Weltkugel zeigen (${m.orte.length} ${m.orte.length === 1 ? 'Ort' : 'Orte'})">🌍</button>` : ''}${aktionenHtml(m)}<span class="zeit">${zeit}</span>`;
     if (m.von !== 'jarvis') {
       const text = m.upload ? '' : `<div class="nutzer-text">${esc(m.text)}</div>`;
       return `<div class="nachricht ${esc(m.von)}${m.imBriefkasten ? ' wartend' : ''}${m.upload ? ' upload' : ''}">${hinweis}${text}${bilderHtml(m)}${extras}</div>`;
@@ -466,7 +468,7 @@ const Jarvis = (() => {
   const PRUEFUNG = { laeuft: 'läuft', bestanden: 'bestanden', ueberarbeitet: 'Mängel gefunden, überarbeitet', fehler: 'nicht möglich' };
   const PHASE = { bau: 'baut', antwort: 'arbeitet mit Antwort', anstoss: 'angestoßen', fortsetzen: 'setzt fort', korrektur: 'korrigiert', test: 'wird getestet' };
   const stoppbar = (s) => s.art === 'bau' ? !['fertig', 'gestoppt'].includes(s.status) : ['laeuft', 'wartet'].includes(s.status);
-  const arbeit = { reiter: 'auftraege', bib: null, bibSuche: '', agentSuche: '', offen: new Set() };
+  const arbeit = { reiter: 'auftraege', bib: null, bibSuche: '', agentSuche: '', offen: new Set(), fertigOffen: new Set() };
 
   async function katalogLaden() {
     // Ohne Zentrale: mitgelieferten Katalog zeigen, damit die Wolke nie leer ist (eigene Agenten kommen mit der Verbindung dazu)
@@ -486,47 +488,106 @@ const Jarvis = (() => {
   }
 
   function reiterHtml() {
-    const r = [['auftraege', 'Aufträge'], ['bibliothek', 'Bibliothek'], ['agenten', 'Agenten'], ['meldungen', 'Meldungen']];
+    const r = [['auftraege', 'Übersicht'], ['bibliothek', 'Bibliothek'], ['agenten', 'Agenten'], ['meldungen', 'Meldungen']];
     return `<div class="reiter">${r.map(([id, t]) => `<button class="${arbeit.reiter === id ? 'aktiv' : ''}" data-j="reiter" data-id="${id}">${t}</button>`).join('')}</div>`;
   }
 
+  // ---------- Team-Seite: Kopfzahlen · Freigaben · laufende Aufträge · Sitzungen · Fertiges (Logik: web/teamlogik.js) ----------
+  const T = window.TeamLogik;
+  const uhr = (iso) => (iso ? new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '–');
+  const tagUhr = (iso) => (iso ? new Date(iso).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
+
+  function tmStatus(st) {
+    const a = T.agentStatus(st);
+    return `<span class="tm-st st-${a}"><i aria-hidden="true"></i>${esc(T.AGENT_TEXT[a])}</span>`;
+  }
+  function tmBalken(f, label) {
+    return `<div class="tm-fortschritt"><span class="iw-balken" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${f.prozent}" aria-label="${esc(label)}: ${esc(f.text)}"><span style="width:${f.prozent}%"></span></span><span class="tm-text">${esc(f.text)}</span></div>`;
+  }
+
+  function tmAgentHtml(s, i, kette) {
+    const unter = (s.unter || []).length ? `<ul class="tm-unter" aria-label="Unteragenten von ${esc(s.name)}">${s.unter.map((u) => `<li>${tmStatus(u.status)} ${esc(u.name)}${u.ergebnisId ? ` <button class="knopf klein" data-j="bib-oeffnen" data-id="${esc(u.ergebnisId)}">Teil</button>` : ''}</li>`).join('')}</ul>` : '';
+    return `<li class="tm-agent st-${T.agentStatus(s.status)}">${kette ? `<span class="tm-nr" aria-hidden="true">${i + 1}</span>` : ''}
+      <span class="tm-agent-name"><b>${esc(s.name)}</b>${s.ueberarbeitet ? ' <small>(überarbeitet)</small>' : ''}</span>${tmStatus(s.status)}
+      ${s.ergebnisId ? `<button class="knopf klein" data-j="bib-oeffnen" data-id="${esc(s.ergebnisId)}">Ergebnis</button>` : ''}
+      ${s.fehler ? `<small class="fehlertext">${esc(s.fehler)}</small>` : ''}${unter}</li>`;
+  }
+
+  function tmAuftragHtml(a, kompakt) {
+    const f = T.fortschritt(a);
+    const [txt, kl] = SITZUNG_STATUS[a.status] || [a.status, ''];
+    const kette = a.ablauf === 'kette';
+    const laeuft = T.auftragLaeuft(a);
+    const ende = T.endergebnis(a);
+    const zeit = laeuft
+      ? `Start ${esc(uhr(a.start))} · läuft seit ${esc(T.laufzeit(a.start, null))}`
+      : `${esc(tagUhr(a.start))} · Dauer ${esc(T.laufzeit(a.start, a.ende))}`;
+    const art = [kette ? 'nacheinander' : 'parallel', a.modus === 'gruendlich' ? 'gründlich' : '', a.ablaufName || ''].filter(Boolean).map(esc).join(' · ');
+    return `<article class="tm-karte${laeuft ? ' aktiv' : ''}" aria-label="Auftrag ${esc(a.titel)}">
+      <header class="tm-karte-kopf"><h4>${esc(a.titel)}</h4><span class="chip ${kl}">${esc(txt)}</span></header>
+      ${tmBalken(f, 'Fortschritt')}
+      <p class="tm-zeit">${zeit} · ${art}</p>
+      ${kompakt ? '' : `<${kette ? 'ol' : 'ul'} class="tm-agenten${kette ? ' kette' : ''}" aria-label="${kette ? 'Reihenfolge der Agenten' : 'Beteiligte Agenten (parallel)'}">${a.schritte.map((s, i) => tmAgentHtml(s, i, kette)).join('')}</${kette ? 'ol' : 'ul'}>`}
+      ${a.pruefung && !kompakt ? `<p class="tm-pruefung"><b>Qualitätsprüfung:</b> ${esc(PRUEFUNG[a.pruefung.status] || a.pruefung.status)}${a.pruefung.text ? ' – ' + esc(a.pruefung.text) : ''}${a.pruefung.ergebnisId ? ` <button class="knopf klein" data-j="bib-oeffnen" data-id="${esc(a.pruefung.ergebnisId)}">Prüfbericht</button>` : ''}</p>` : ''}
+      ${!laeuft && ende ? `<div class="knopf-reihe tm-knoepfe"><button class="knopf klein haupt-knopf" data-j="bib-oeffnen" data-id="${esc(ende)}">Ergebnis in der Bibliothek</button><button class="knopf klein" data-j="bib-auftrag" data-id="${esc(a.id)}">Alle Ergebnisse</button></div>` : ''}
+    </article>`;
+  }
+
+  function tmSitzungHtml(s) {
+    const [txt, kl] = SITZUNG_STATUS[s.status] || [s.status, ''];
+    const l = s.live || { plan: [] };
+    const fertig = (l.plan || []).filter((p) => p.status === 'fertig').length;
+    const f = l.plan && l.plan.length ? { prozent: Math.round(fertig / l.plan.length * 100), text: `Schritt ${Math.min(fertig + 1, l.plan.length)} von ${l.plan.length}${l.plan[fertig] ? ': ' + l.plan[fertig].text : ''}` } : null;
+    const laeuft = T.SITZUNG_AKTIV.includes(s.status);
+    return `<article class="tm-karte tm-sitzung${s.status === 'laeuft' ? ' aktiv' : ''}" aria-label="${s.art === 'bau' ? 'Bau-Sitzung' : 'Claude-Sitzung'} ${esc(s.titel)}">
+      <header class="tm-karte-kopf"><h4><small>${s.art === 'bau' ? 'Bau-Sitzung' : 'Claude-Sitzung'}</small>${esc(s.titel)}</h4><span class="chip ${kl}">${esc(txt)}${s.haengt ? ' · hängt?' : ''}</span></header>
+      ${f ? tmBalken(f, 'Fortschritt der Sitzung') : ''}
+      <p class="tm-zeit">${laeuft ? `Start ${esc(uhr(s.start))} · läuft seit ${esc(T.laufzeit(s.start, null))}` : `${esc(tagUhr(s.start))} · Dauer ${esc(T.laufzeit(s.start, s.ende))}`} · Ordner ${esc(s.art === 'bau' && s.pfad ? s.pfad : s.ordner)}</p>
+      ${laeuft && (l.jetzt || l.gedanke) ? `<p class="tm-jetzt">${esc(l.jetzt || l.gedanke)}</p>` : ''}
+      ${s.frage ? `<p class="leise"><b>Rückfrage:</b> ${esc(s.frage)}</p>` : ''}${s.fehler ? `<p class="fehlertext">${esc(s.fehler)}</p>` : ''}
+      <div class="knopf-reihe tm-knoepfe"><button class="knopf klein" data-j="details" data-id="${esc(s.id)}">Protokoll</button>
+        ${stoppbar(s) ? `<button class="knopf klein gefahr" data-j="stoppen" data-id="${esc(s.id)}">${s.art === 'bau' ? 'Abbrechen' : 'Stoppen'}</button>` : ''}</div>
+    </article>`;
+  }
+
   function auftraegeHtml(z) {
-    let h = '';
+    const k = T.kopfzahlen(z);
     const offen = z.vorschlaege.filter((v) => v.status === 'offen' || v.status === 'zurueckgestellt').reverse();
-    if (offen.length) h += '<p class="gruppe-titel">Warten auf Ihre Freigabe</p>' + offen.map(vorschlagHtml).join('<div style="height:8px"></div>');
-    const auftraege = (z.auftraege || []).slice().reverse();
-    h += '<p class="gruppe-titel">Aufträge an Fach-Agenten</p>';
-    if (!auftraege.length) h += '<p class="leise">Noch keine. Sagen Sie MO etwa: „Plane die Werbung für das nächste PLUGGED-Event.“</p>';
-    else h += '<ul class="liste">' + auftraege.map((a) => {
-      const [txt, kl] = SITZUNG_STATUS[a.status] || [a.status, ''];
-      return `<li style="flex-direction:column;gap:6px">
-        <span class="titel"><b>${esc(a.titel)}</b></span>
-        <span class="chips"><span class="chip ${kl}">${txt}</span>${a.ablaufName ? `<span class="chip">${esc(a.ablaufName)}</span>` : ''}${a.modus === 'gruendlich' ? '<span class="chip">gründlich</span>' : ''}<span class="chip">${a.ablauf === 'kette' ? 'nacheinander' : 'parallel'}</span><span class="chip">${a.schritte.length} Agent${a.schritte.length === 1 ? '' : 'en'}</span></span>
-        <span class="team-schritte">${a.schritte.map((s) => {
-          const [st, sk] = SITZUNG_STATUS[s.status] || [s.status, ''];
-          const unter = (s.unter || []).length ? `<span class="team-unter">${s.unter.map((u) => { const [ut, uk] = SITZUNG_STATUS[u.status] || [u.status, '']; return `<span><span class="chip ${uk}">${ut}</span> ${esc(u.name)}${u.ergebnisId ? ` <button class="knopf klein" data-j="bib-oeffnen" data-id="${esc(u.ergebnisId)}">Teil</button>` : ''}</span>`; }).join('')}</span>` : '';
-          return `<span class="team-schritt"><span class="chip ${sk}">${st}</span> ${esc(s.name)}${s.ueberarbeitet ? ' <span class="chip">überarbeitet</span>' : ''}${s.ergebnisId ? ` <button class="knopf klein" data-j="bib-oeffnen" data-id="${esc(s.ergebnisId)}">Ergebnis</button>` : ''}${s.fehler ? `<small class="fehlertext">${esc(s.fehler)}</small>` : ''}${unter}</span>`;
-        }).join('')}</span>
-        ${a.pruefung ? `<span class="leise"><b>Qualitätsprüfung:</b> ${esc(PRUEFUNG[a.pruefung.status] || a.pruefung.status)}${a.pruefung.text ? ' – ' + esc(a.pruefung.text) : ''}${a.pruefung.ergebnisId ? ` <button class="knopf klein" data-j="bib-oeffnen" data-id="${esc(a.pruefung.ergebnisId)}">Prüfbericht</button>` : ''}</span>` : ''}
-      </li>`;
-    }).join('') + '</ul>';
-    h += `<p class="gruppe-titel">Claude-Code-Sitzungen · Ordner: ${z.ordner.length ? z.ordner.map(esc).join(', ') : 'keine freigeschaltet'}</p>`;
-    if (!z.sitzungen.length) return h + '<p class="leise">Keine.</p>';
-    h += '<ul class="liste">' + z.sitzungen.slice().reverse().map((s) => {
-      const [txt, kl] = SITZUNG_STATUS[s.status] || [s.status, ''];
-      return `<li class="sitzung" style="flex-direction:column;gap:4px">
-        <span class="titel"><b>${esc(s.titel)}</b></span>
-        <span class="chips"><span class="chip ${kl}">${txt}${s.haengt ? ' · hängt?' : ''}</span>${s.art === 'bau' && s.phase && s.status === 'laeuft' ? `<span class="chip">${esc(PHASE[s.phase] || s.phase)}</span>` : ''}<span class="chip">${esc(s.ordner)}</span><span class="chip">${s.rechte === 'lesen' ? 'nur lesen' : s.rechte === 'bauen' ? 'bauen + Pakete' : 'bearbeiten'}</span><span class="chip">max. ${s.hoechstMin} Min.${s.art === 'bau' ? ' je Lauf' : ''}</span></span>
-        <span class="leise">${esc(s.art === 'bau' && s.pfad ? s.pfad : s.ziel)}</span>
-        ${s.frage ? `<span class="leise"><b>Rückfrage:</b> ${esc(s.frage)}</span>` : ''}
-        ${s.fehler ? `<span class="fehlertext">${esc(s.fehler)}</span>` : ''}
-        <div class="zeilen">${esc(s.letzteZeilen.join('\n')) || '…'}</div>
-        <span class="zeile-knoepfe" style="margin-top:6px"><button class="knopf klein" data-j="details" data-id="${esc(s.id)}">Protokoll</button>
-          ${stoppbar(s) ? `<button class="knopf klein gefahr" data-j="stoppen" data-id="${esc(s.id)}">${s.art === 'bau' ? 'Abbrechen' : 'Stoppen'}</button>` : ''}</span>
-      </li>`;
-    }).join('') + '</ul>';
+    const laufend = (z.auftraege || []).filter(T.auftragLaeuft).reverse();
+    const sitzungen = T.sitzungenAktiv(z.sitzungen);
+    const fertig = T.fertigZuletzt(z.auftraege, 3);
+    const fertigS = T.fertigZuletzt(z.sitzungen, 3);
+    let h = `<div class="tm">
+      <div class="tm-kopf" role="group" aria-label="Team auf einen Blick">
+        <div class="tm-zahl${k.agenten ? ' an' : ''}"><b>${k.agenten}</b><span>Agenten arbeiten gerade</span></div>
+        <div class="tm-zahl${k.auftraege ? ' an' : ''}"><b>${k.auftraege}</b><span>Aufträge laufen</span></div>
+        <button type="button" class="tm-zahl tm-zu-freigaben${k.freigaben ? ' warn' : ''}" data-j="zu-freigaben" aria-label="${k.freigaben} Freigabe${k.freigaben === 1 ? '' : 'n'} warten – zu den Freigaben springen"><b>${k.freigaben}</b><span>Freigaben warten</span></button>
+      </div>
+      <section class="tm-abschnitt tm-freigaben${offen.length ? ' hat' : ''}" id="teamFreigaben" aria-labelledby="tmFreigabenTitel">
+        <h3 id="tmFreigabenTitel" tabindex="-1">Freigaben${offen.length ? ` <span class="iw-zahl">${offen.length}</span>` : ''}</h3>
+        ${offen.length ? offen.map(vorschlagHtml).join('') : '<p class="leise">Keine Freigabe wartet.</p>'}
+      </section>
+      <section class="tm-abschnitt" aria-labelledby="tmAuftraegeTitel"><h3 id="tmAuftraegeTitel">Laufende Aufträge${laufend.length ? ` <span class="iw-zahl">${laufend.length}</span>` : ''}</h3>
+        ${laufend.length ? laufend.map((a) => tmAuftragHtml(a)).join('') : '<p class="leise">Gerade läuft kein Auftrag. Sagen Sie MO etwa: „Plane die Werbung für das nächste PLUGGED-Event.“</p>'}</section>
+      <section class="tm-abschnitt" aria-labelledby="tmSitzungenTitel"><h3 id="tmSitzungenTitel">Claude- und Bau-Sitzungen${sitzungen.length ? ` <span class="iw-zahl">${sitzungen.length}</span>` : ''}</h3>
+        ${sitzungen.length ? sitzungen.map(tmSitzungHtml).join('') : '<p class="leise">Keine Sitzung aktiv.</p>'}</section>`;
+    const fertigBlock = (id, titel, liste, fn) => liste.length ? `<details class="tm-fertig" data-fertig="${id}"${arbeit.fertigOffen.has(id) ? ' open' : ''}><summary>${titel} (${liste.length})</summary>${liste.map(fn).join('')}</details>` : '';
+    h += fertigBlock('auftraege', 'Fertige Aufträge der letzten 3 Tage', fertig, (a) => tmAuftragHtml(a, true));
+    h += fertigBlock('sitzungen', 'Beendete Sitzungen der letzten 3 Tage', fertigS, tmSitzungHtml);
+    h += `<p class="leise tm-ordner">Freigeschaltete Ordner für Claude-Sitzungen: ${z.ordner.length ? z.ordner.map(esc).join(', ') : 'keine'}</p></div>`;
     return h;
   }
+  // Laufzeiten ohne Neuladen weiterzählen (die Zentrale meldet Änderungen ohnehin live)
+  setInterval(() => {
+    if (Studio.z.ansicht === 'sitzungen' && arbeit.reiter === 'auftraege' && j.zustand && !$('#dialog').open) {
+      const k = T.kopfzahlen(j.zustand);
+      if (k.auftraege || T.sitzungenAktiv(j.zustand.sitzungen).length) Studio.zeichnen();
+    }
+  }, 30000);
+  $('#inhalt').addEventListener('toggle', (ev) => {
+    const d = ev.target;
+    if (d.matches && d.matches('.tm-fertig')) { d.open ? arbeit.fertigOffen.add(d.dataset.fertig) : arbeit.fertigOffen.delete(d.dataset.fertig); }
+  }, true);
 
   async function bibliothekLaden() {
     try { arbeit.bib = await zentrale('GET', '/api/bibliothek?q=' + encodeURIComponent(arbeit.bibSuche)); }
@@ -809,11 +870,19 @@ const Jarvis = (() => {
     }
     if (was === 'erde-zeigen') {
       const m = ((j.zustand && j.zustand.chat) || []).find((x) => x.id === id);
-      if (m && m.orte && window.Wolke && Wolke.globus) { Wolke.globus(m.orte); if (innerWidth <= 860) chatUmschalten(false); }
+      if (m && m.orte && window.Weltkugel) Weltkugel.nachrichtOeffnen(m, el);
     }
     if (was === 'reiter') { arbeit.reiter = id; if (id === 'bibliothek') arbeit.bib = null; Studio.zeichnen(); }
     if (was === 'bereich') { arbeit.offen.has(id) ? arbeit.offen.delete(id) : arbeit.offen.add(id); listeErneuern(); }
     if (was === 'bib-oeffnen') bibOeffnen(id);
+    if (was === 'zu-freigaben') {
+      const ziel = document.getElementById('teamFreigaben');
+      if (ziel) { ziel.scrollIntoView({ behavior: 'smooth', block: 'start' }); const t = document.getElementById('tmFreigabenTitel'); if (t) t.focus({ preventScroll: true }); }
+    }
+    if (was === 'bib-auftrag') {
+      const a = ((j.zustand && j.zustand.auftraege) || []).find((x) => x.id === id);
+      arbeit.reiter = 'bibliothek'; arbeit.bibSuche = a ? a.titel : ''; arbeit.bib = null; Studio.zeichnen();
+    }
     if (was === 'agent-beauftragen') {
       const a = agentZuKarte(id);
       Studio.oeffne('jarvis');
@@ -861,9 +930,10 @@ const Jarvis = (() => {
     const ansicht = ansichtAufZuruf(text);
     if (ansicht) Studio.oeffne(ansicht);
     // Erdkugel auf Zuruf („Zeig mir die Welt“) und zurück („Zurück zum Hauptmenü“)
-    if (window.Wolke && Wolke.globus) {
-      if (/(?:^|[\s,.!?„])(zeig|öffne)\w*\s[^.?!]{0,30}\b(welt|erde|erdkugel|globus|weltkarte|weltlage)\b/i.test(text)) Wolke.globus([]);
-      else if (/zurück (zum hauptmenü|zur wolke)|schließ\w* (die |den )?(erde|erdkugel|karte|weltkarte|globus)/i.test(text)) Wolke.globusZu();
+    // Weltkugel auf ausdrücklichen Wunsch („Zeig mir die Weltkugel“) sofort öffnen, „Schließ die Weltkugel“ schließt sie
+    if (window.Weltkugel) {
+      if (WeltLogik.istKugelBefehl(text)) Weltkugel.lageOeffnen();
+      else if (/zurück (zum hauptmenü|zur wolke)|schließ\w* (die |den )?(welt-?kugel|erde|erdkugel|karte|weltkarte|globus)/i.test(text)) Weltkugel.schliessen();
     }
     eingabe.value = '';
     eingabe.style.height = '46px';

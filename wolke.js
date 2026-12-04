@@ -691,7 +691,7 @@ try {
     if (!start) return;
     const bewegt = Math.hypot(ev.clientX - start.x, ev.clientY - start.y);
     start = null;
-    if (bewegt > 8 || (globus && globus.aktiv)) return;
+    if (bewegt > 8) return;
     const obj = treffer(ev);
     if (!obj) { auswahlAufheben(); return; }
     ausgewaehlt = obj;
@@ -701,7 +701,7 @@ try {
     if (window.Jarvis) Jarvis.agentKarte(agent, ev.clientX, ev.clientY);
   });
   canvas.addEventListener('pointermove', (ev) => {
-    if (ev.pointerType !== 'mouse' || (globus && globus.aktiv)) return;
+    if (ev.pointerType !== 'mouse') return;
     ueber = treffer(ev);
     canvas.style.cursor = ueber ? 'pointer' : 'grab';
   });
@@ -711,20 +711,7 @@ try {
     if (k) k.hidden = true;
   }
 
-  // ---------- Erdkugel (wenn MO über Orte spricht) ----------
-  let globus = null;
-  try {
-    const { globusAnlegen } = await import('./globus.js');
-    const versteckt = [];
-    globus = globusAnlegen({
-      THREE, scene, camera, controls, LEUCHT, schwach, reduziert,
-      wolkeAusblenden(an) {
-        if (an) { for (const o of scene.children) if (o !== sterne && o.visible && !o.userData.globus) { o.visible = false; versteckt.push(o); } auswahlAufheben(); }
-        else { versteckt.forEach((o) => { o.visible = true; }); versteckt.length = 0; }
-      }
-    });
-    scene.children[scene.children.length - 1].userData.globus = true;
-  } catch (err) { console.warn('Erdkugel nicht verfügbar:', err); }
+  // Die Erdkugel ist seit dem Studio-Umbau eine eigene Vollbild-Ebene (web/weltkugel.js), nicht mehr Teil der Wolke.
 
   // ---------- Animation ----------
   const uhr = new THREE.Clock();
@@ -795,12 +782,9 @@ try {
     haufenGruppe.updateMatrixWorld();
     synapsenAktualisieren(t);
     haufenBeschriften(abstand);
-    if (globus && globus.aktiv) globus.schritt(t, kernStoss);
-    else {
-      if (kameraZiel) { camera.position.lerp(kameraZiel, 0.05); if (camera.position.distanceTo(kameraZiel) < 0.3) kameraZiel = null; }
-      if (ausgewaehlt) { ausgewaehlt.getWorldPosition(ziel); controls.target.lerp(ziel, 0.06); controls.autoRotate = false; }
-      else { controls.target.lerp(ziel.set(0, 0, 0), 0.04); controls.autoRotate = !reduziert; }
-    }
+    if (kameraZiel) { camera.position.lerp(kameraZiel, 0.05); if (camera.position.distanceTo(kameraZiel) < 0.3) kameraZiel = null; }
+    if (ausgewaehlt) { ausgewaehlt.getWorldPosition(ziel); controls.target.lerp(ziel, 0.06); controls.autoRotate = false; }
+    else { controls.target.lerp(ziel.set(0, 0, 0), 0.04); controls.autoRotate = !reduziert; }
     controls.update();
     if (mitBloom) composer.render(); else renderer.render(scene, camera);
 
@@ -822,10 +806,6 @@ try {
   api = { setzeAgenten, setzeKatalog, setzeAktive, fokus, auswahlAufheben, setzeSpricht(b) { spricht = !!b; if (spricht) sprechImpuls(1); }, setzeHoert(b) { hoert = !!b; },
     /** Wortgrenze der Stimme → Impuls genau im Takt */
     sprichtImpuls() { letzteGrenze = uhr.getElapsedTime(); sprechImpuls(0.75 + Math.random() * 0.35); },
-    /** Erdkugel zeigen: orte = [{ name, lat, lon, text }]; leer = einfach die Erde (bleibt, bis man zurückkehrt). */
-    globus(orte) { if (globus) globus.zeigen(orte || [], { dauerhaft: !(orte && orte.length) }); },
-    globusZu() { if (globus) globus.verlassen(); },
-    get globusAktiv() { return !!(globus && globus.aktiv); },
     get synapsen() { return synapsen.size; }, get bereiche() { return haufen.size; }, get unteragenten() { return unter.size; } };
 } catch (err) {
   // Ohne WebGL: ruhige Ersatz-Darstellung, Agenten als antippbare Punkte im Kreis
@@ -851,7 +831,7 @@ try {
         knoepfe.push(k);
       });
     },
-    auswahlAufheben() {}, setzeSpricht() {}, setzeHoert() {}, setzeKatalog() {}, setzeAktive() {}, fokus() {}, globus() {}, globusZu() {}
+    auswahlAufheben() {}, setzeSpricht() {}, setzeHoert() {}, setzeKatalog() {}, setzeAktive() {}, fokus() {}
   };
 }
 

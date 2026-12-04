@@ -42,7 +42,7 @@
   <div class="banner" id="banner" hidden></div>
 
   <!-- Seitenanzeigen um die Wolke (Laptop: links/rechts, Handy: Leiste unter dem Kopf) -->
-  <aside class="hud hud-links" id="hudLinks" aria-label="Lage, Heute und Eingang"></aside>
+  <aside class="hud hud-links" id="hudLinks" aria-label="Lage"></aside>
   <aside class="hud hud-rechts" id="hudRechts" aria-label="Team und System"></aside>
   <nav class="hud-leiste" id="hudLeiste" aria-label="Kurzüberblick"></nav>
 
@@ -105,7 +105,7 @@
     <button data-ansicht="ideen"><span>✧</span>Ideen</button>
     <button data-ansicht="mails"><span>✉</span>Mails</button>
     <button data-ansicht="notizen"><span>✎</span>Notizen</button>
-    <button data-ansicht="sitzungen"><span>⌘</span>Arbeit<em class="zaehler" id="zaehlerFreigaben" hidden></em></button>
+    <button data-ansicht="sitzungen"><span>⌘</span>Team<em class="zaehler" id="zaehlerFreigaben" hidden></em></button>
   </nav>
 
   <!-- Dateiauswahl für den Upload (Datei bzw. Kamera am Handy); die sichtbaren Knöpfe sind <label for=…> -->
@@ -123,17 +123,27 @@
   <script src="demo.js"></script>
   <script src="demo-katalog.js"></script>
   <script src="ideenlogik.js"></script>
+  <script src="ideenansicht.js"></script>
+  <script src="aufgabenlogik.js"></script>
+  <script src="weltlogik.js"></script>
+  <script src="vendor/d3-array.min.js"></script>
+  <script src="vendor/d3-geo.min.js"></script>
   <script src="demo-ideen.js"></script>
   <script src="demo-zentrale.js"></script>
   <script src="googlediagnose.js"></script>
   <script src="studio.js"></script>
+  <script src="thema.js"></script>
+  <script src="brettziehen.js"></script>
   <script src="push.js"></script>
   <script src="weckwort.js"></script>
   <script src="gespraech.js"></script>
   <script src="chatformat.js"></script>
+  <script src="teamlogik.js"></script>
   <script src="jarvis.js"></script>
   <script src="dateien.js"></script>
   <script src="ideenwand.js"></script>
+  <script src="aufgabenboard.js"></script>
+  <script src="weltkugel.js"></script>
   <script src="hud.js"></script>
   <script type="module" src="wolke.js"></script>
 </body>

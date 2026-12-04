@@ -1,5 +1,6 @@
 /* Todo Studio – Seitenanzeigen um die Wolke (wie ein Jarvis-HUD).
-   Links: Lage, Heute, Eingang. Rechts: Team und System. Handy: eine kompakte Leiste unter dem Kopf.
+   Links: Lage (mit Kugel-Symbol für die Weltkugel). Rechts: Team und System. Handy: eine kompakte Leiste unter dem Kopf.
+   „Heute“ und „Eingang“ stehen nicht mehr auf der MO-Seite – Aufgaben, Termine und Mails sind über das Dock erreichbar.
    Liest nur, was Studio (Google) und Jarvis (Zentrale) ohnehin geladen haben. */
 'use strict';
 
@@ -33,6 +34,8 @@
     return `<section class="hud-panel glas" ${ziel ? `data-ziel="${ziel}" role="button" tabindex="0"` : ''}>
       <header><span>${titel}</span>${extra}</header>${inhalt}</section>`;
   }
+  // Kugel-Symbol bei „Lage“: öffnet die Weltkugel mit den Meldungen des letzten Lageberichts
+  const KUGEL = '<button type="button" class="hud-kugel" data-kugel="lage" title="Weltkugel mit dem Lagebericht öffnen" aria-label="Weltkugel mit dem Lagebericht öffnen">🌍</button>';
   const zeile = (links, rechts, klasse = '') => `<li class="${klasse}"><span>${links}</span>${rechts != null ? `<b>${rechts}</b>` : ''}</li>`;
 
   function lageHtml(d) {
@@ -50,42 +53,14 @@
       const a = d.plan && d.plan.auslastung;
       if (a) h += `<div class="hud-balken ${a.prozent > 100 ? 'voll' : ''}"><i style="width:${Math.min(100, a.prozent)}%"></i></div><small class="hud-leise">Auslastung ${a.prozent} % · frei ${dauer(a.freiMin)}</small>`;
     }
-    return panel('Lage', h, 'heute');
-  }
-
-  function heuteHtml(d) {
-    if (!d) return panel('Heute', '<p class="hud-leise">Google nicht verbunden.</p>', 'heute');
-    const jetzt = jetztMin();
-    const termine = (d.termine || []).filter((t) => t.ganztags || minuten(t.ende) > jetzt).slice(0, 4);
-    const offen = (d.aufgaben && d.aufgaben.offen) || [];
-    const faellig = offen.filter((a) => a.faellig && a.faellig <= Studio.heuteIso());
-    let h = '<ul class="hud-liste">';
-    termine.forEach((t) => { h += zeile(`<i class="punkt termin"></i>${esc(t.titel)}`, t.ganztags ? 'ganzt.' : t.start); });
-    if (!termine.length) h += zeile('<i class="punkt"></i>Keine Termine mehr', null, 'leise');
-    h += '</ul><ul class="hud-liste">';
-    faellig.slice(0, 4).forEach((a) => { h += zeile(`<i class="punkt ${a.faellig < Studio.heuteIso() ? 'warn' : 'aufgabe'}"></i>${esc(a.titel)}`, a.faellig < Studio.heuteIso() ? 'überfällig' : 'heute'); });
-    if (!faellig.length) h += zeile('<i class="punkt ok"></i>Nichts fällig', null, 'leise');
-    h += '</ul>';
-    const erledigt = ((d.aufgaben && d.aufgaben.erledigtHeute) || []).length;
-    return panel('Heute', h, 'aufgaben', `<b class="hud-zahl">${offen.length}<small> offen${erledigt ? ' · ' + erledigt + ' erledigt' : ''}</small></b>`);
-  }
-
-  function eingangHtml(d) {
-    if (!d) return '';
-    const mails = d.mails || [];
-    const wichtig = mails.filter((m) => m.wichtig);
-    let h = '<ul class="hud-liste">';
-    (wichtig.length ? wichtig : mails).slice(0, 3).forEach((m) => { h += zeile(`<i class="punkt ${m.wichtig ? 'warn' : ''}"></i>${esc(m.betreff || '(ohne Betreff)')}`, esc(String(m.von || '').split(/[<@]/)[0].trim().slice(0, 14))); });
-    if (!mails.length) h += zeile('<i class="punkt ok"></i>Posteingang leer', null, 'leise');
-    h += '</ul>';
-    return panel('Eingang', h, 'mails', `<b class="hud-zahl">${mails.length}<small> ungelesen${wichtig.length ? ' · ' + wichtig.length + ' wichtig' : ''}</small></b>`);
+    return panel('Lage', h, 'heute', KUGEL);
   }
 
   function teamHtml(z) {
     if (!z) return panel('Team', '<p class="hud-leise">Zentrale nicht verbunden.</p>', 'sitzungen');
-    const laufend = (z.auftraege || []).filter((a) => ['geplant', 'laeuft', 'prueft'].includes(a.status));
-    const aktiv = Object.values(z.aktiveAgenten || {}).filter((s) => s === 'arbeitet' || s === 'laeuft').length;
-    const freigaben = (z.vorschlaege || []).filter((v) => v.status === 'offen').length;
+    // Gleiche Zahlen wie in der Kopfzeile der Team-Seite (web/teamlogik.js)
+    const laufend = (z.auftraege || []).filter(TeamLogik.auftragLaeuft);
+    const { agenten: aktiv, freigaben } = TeamLogik.kopfzahlen(z);
     const sitzungen = (z.sitzungen || []).filter((s) => ['laeuft', 'wartet'].includes(s.status));
     let h = `<div class="hud-kennzahlen">
       <div><b>${aktiv}</b><small>Agenten aktiv</small></div>
@@ -133,16 +108,13 @@
     if (d) {
       const n = naechsterTermin(d);
       chips.push(['termine', '◷', n && n.heute ? n.start + ' ' + esc(n.titel) : 'frei']);
-      const offen = (d.aufgaben && d.aufgaben.offen) || [];
-      chips.push(['aufgaben', '✓', offen.filter((a) => a.faellig && a.faellig <= Studio.heuteIso()).length + ' fällig']);
-      chips.push(['mails', '✉', (d.mails || []).length]);
     }
     if (z) {
-      const laufend = (z.auftraege || []).filter((a) => ['geplant', 'laeuft', 'prueft'].includes(a.status)).length;
-      const freigaben = (z.vorschlaege || []).filter((v) => v.status === 'offen').length;
+      const { auftraege: laufend, freigaben } = TeamLogik.kopfzahlen(z);
       chips.push(['sitzungen', '⌘', laufend + (freigaben ? ' · ' + freigaben + ' frei?' : '')]);
     }
-    return chips.map(([ziel, icon, text]) => `<button type="button" data-ziel="${ziel}"><span>${icon}</span>${text}</button>`).join('');
+    return chips.map(([ziel, icon, text]) => `<button type="button" data-ziel="${ziel}"><span>${icon}</span>${text}</button>`).join('') +
+      '<button type="button" data-kugel="lage" aria-label="Weltkugel mit dem Lagebericht öffnen"><span>🌍</span>Lage</button>';
   }
 
   function zeichnen() {
@@ -150,12 +122,14 @@
     knopf.setAttribute('aria-pressed', String(sichtbar));
     if (!sichtbar) return;
     const d = heute(), z = zentrale();
-    links.innerHTML = lageHtml(d) + heuteHtml(d) + eingangHtml(d);
+    links.innerHTML = lageHtml(d);
     rechts.innerHTML = teamHtml(z) + systemHtml(z);
     leiste.innerHTML = leisteHtml(d, z);
   }
 
   function klick(ev) {
+    const k = ev.target.closest('[data-kugel]');
+    if (k) { ev.stopPropagation(); if (window.Weltkugel) Weltkugel.lageOeffnen({ ausloeser: k }); return; }
     const el = ev.target.closest('[data-ziel]');
     if (el && el.dataset.ziel) Studio.oeffne(el.dataset.ziel);
   }

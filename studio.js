@@ -9,7 +9,7 @@ const Studio = (() => {
   const inhalt = $('#inhalt');
   const dlg = $('#dialog');
   const dlgForm = $('#dialogInhalt');
-  const TITEL = { heute: 'Heute', aufgaben: 'Aufgaben', termine: 'Termine', ideen: 'Ideen-Wand', mails: 'Mails', notizen: 'Notizen', sitzungen: 'Arbeit & Team' };
+  const TITEL = { heute: 'Heute', aufgaben: 'Aufgaben', termine: 'Termine', ideen: 'Ideen-Wand', mails: 'Mails', notizen: 'Notizen', sitzungen: 'Team' };
   const fremdeAnsichten = {};
 
   let cfg = einstellungenLaden();
@@ -139,14 +139,23 @@ const Studio = (() => {
     inhalt.scrollTop = 0;
   }
 
+  let zeichnenNachZiehen = false;
+  document.addEventListener('brett:ende', () => { if (zeichnenNachZiehen) { zeichnenNachZiehen = false; zeichnen(); } });
   function zeichnen() {
     const d = new Date();
     $('#kopfDatum').textContent = d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
     document.dispatchEvent(new CustomEvent('studio:daten')); // Seitenanzeigen auffrischen
     if (z.ansicht === 'jarvis') return;
+    // Während eine Karte gezogen wird, nicht neu zeichnen (web/brettziehen.js holt es danach nach)
+    if (window.BrettZiehen && BrettZiehen.laeuft) { zeichnenNachZiehen = true; return; }
     const ansichten = { heute: zeigeHeute, aufgaben: zeigeAufgaben, termine: zeigeTermine, mails: zeigeMails }; // Ideen: web/ideenwand.js
-    const fn = ansichten[z.ansicht] || (fremdeAnsichten[z.ansicht] && fremdeAnsichten[z.ansicht].zeichnen);
+    if (fremdeAnsichten[z.ansicht]) delete ansichten[z.ansicht]; // z. B. Aufgaben-Board (web/aufgabenboard.js) ersetzt die Liste
+    const fremd = fremdeAnsichten[z.ansicht];
+    const fn = ansichten[z.ansicht] || (fremd && fremd.zeichnen);
+    // Bretter merken sich Scroll-Stand und Aufgeklapptes über das Neuzeichnen hinweg (merken/wiederherstellen)
+    const merk = fremd && fremd.merken ? fremd.merken() : null;
     if (fn) inhalt.innerHTML = fn();
+    if (merk && fremd.wiederherstellen) fremd.wiederherstellen(merk);
   }
 
   const LADEN = '<p class="laden">Einen Moment, ich hole die Daten …</p>';
@@ -233,7 +242,7 @@ const Studio = (() => {
     </li>`;
   }
 
-  function zeigeAufgaben() {
+  function zeigeAufgaben(ohneKopf) {
     if (!z.heute) return z.laedt ? LADEN : OHNE_GOOGLE;
     const heute = heuteIso();
     const { offen, erledigtHeute } = aufgabenDaten();
@@ -245,7 +254,7 @@ const Studio = (() => {
       ['Ohne Datum', offen.filter((a) => !a.faellig).sort(nachPrio)],
       ['Heute erledigt', erledigtHeute]
     ];
-    let h = `<div class="knopf-reihe" style="justify-content:space-between;margin-top:0"><span class="leise">${offen.length} offen · ${erledigtHeute.length} heute erledigt</span>
+    let h = ohneKopf ? '' : `<div class="knopf-reihe" style="justify-content:space-between;margin-top:0"><span class="leise">${offen.length} offen · ${erledigtHeute.length} heute erledigt</span>
       <button class="knopf klein haupt-knopf" data-aktion="aufgabe-neu">＋ Aufgabe</button></div>`;
     let leer = true;
     gruppen.forEach(([titel, liste, klasse]) => {
@@ -343,7 +352,8 @@ const Studio = (() => {
       ${loeschen ? `<button class="knopf gefahr" value="loeschen" formnovalidate style="margin-right:auto">${loeschen}</button>` : ''}
     </div>`;
 
-  async function aufgabeDialog(a) {
+  /** opt.spalten/opt.spalte: Auswahl der Board-Spalte im Dialog (Aufgaben-Board); opt.beiSpalte(neueSpalte) nach dem Speichern. */
+  async function aufgabeDialog(a, opt = {}) {
     const neu = !a;
     a = a || { titel: '', notizen: '', faellig: '', prio: 2, dauer: 30 };
     const r = await dialogOeffnen(`<h2>${neu ? 'Neue Aufgabe' : 'Aufgabe bearbeiten'}</h2>
@@ -355,13 +365,17 @@ const Studio = (() => {
           <option value="2" ${a.prio === 2 ? 'selected' : ''}>Normal</option>
           <option value="3" ${a.prio === 3 ? 'selected' : ''}>Niedrig</option></select></label>
       </div>
-      <label class="feld"><span>Geschätzte Dauer</span><select name="dauer">${DAUERN.map((d) => `<option value="${d}" ${a.dauer === d ? 'selected' : ''}>${dauerText_(d)}</option>`).join('')}</select></label>
+      <div class="feld-reihe">
+        <label class="feld"><span>Geschätzte Dauer</span><select name="dauer">${DAUERN.map((d) => `<option value="${d}" ${a.dauer === d ? 'selected' : ''}>${dauerText_(d)}</option>`).join('')}</select></label>
+        ${opt.spalten && !neu ? `<label class="feld"><span>Spalte</span><select name="spalte">${opt.spalten.map((sp) => `<option value="${sp.id}" ${sp.id === opt.spalte ? 'selected' : ''}>${esc(sp.name)}</option>`).join('')}</select></label>` : ''}
+      </div>
       <label class="feld"><span>Notizen</span><textarea name="notizen">${esc(a.notizen)}</textarea></label>
       ${a.link ? `<p class="leise"><a href="${esc(a.link)}" target="_blank" rel="noopener">In Google Tasks öffnen</a></p>` : ''}
       ${KNOEPFE('Speichern', neu ? '' : 'Löschen')}`);
     if (r.wert === 'speichern') {
       const daten = { titel: r.daten.titel.trim(), notizen: r.daten.notizen, faellig: r.daten.faellig || '', prio: Number(r.daten.prio), dauer: Number(r.daten.dauer) };
       await ausfuehren(neu ? 'aufgabe.neu' : 'aufgabe.aendern', neu ? daten : Object.assign({ id: a.id }, daten), neu ? 'Aufgabe gespeichert.' : 'Aufgabe aktualisiert.');
+      if (opt.beiSpalte && r.daten.spalte && r.daten.spalte !== opt.spalte) await opt.beiSpalte(r.daten.spalte);
     } else if (r.wert === 'loeschen') {
       if (await bestaetigen('Aufgabe löschen?', `„${esc(a.titel)}“ wird aus Google Tasks entfernt.`, 'Löschen', true)) {
         await ausfuehren('aufgabe.loeschen', { id: a.id }, 'Aufgabe gelöscht.');
@@ -637,7 +651,7 @@ const Studio = (() => {
     return 'Aufgabe notiert: „' + a.titel + '“' + (a.faellig ? ', fällig ' + datumKurz(a.faellig) : '') + (a.prio === 1 ? ', wichtig' : '') + '.';
   }
 
-  function findeAufgabe(id) { const d = aufgabenDaten(); return d.offen.concat(d.erledigtHeute).find((a) => a.id === id); }
+  function findeAufgabe(id) { const d = aufgabenDaten(); return d.offen.concat(d.erledigtHeute, d.erledigtZuletzt || []).find((a) => a.id === id); }
   function findeTermin(id) { return (z.termine || []).concat((z.heute && z.heute.termine) || []).find((t) => t.id === id); }
 
   inhalt.addEventListener('click', async (ev) => {
@@ -708,6 +722,7 @@ const Studio = (() => {
   return {
     get cfg() { return cfg; }, z, api, toast, banner, esc, pille, dialogOeffnen, bestaetigen, heuteLaden, zeichnen, oeffne,
     einstellungenSpeichern, einstellungenDialog, schnellNotieren, datumKurz, heuteIso, googleDiagnose,
+    aufgabeDialog, aufgabenListeHtml: () => zeigeAufgaben(true), findeAufgabe, ausfuehren,
     get google() { return { zustand: google.zustand, zuletztOk: google.zuletztOk }; },
     ansichtRegistrieren(name, def) { fremdeAnsichten[name] = def; }
   };
