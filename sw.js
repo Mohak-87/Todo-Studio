@@ -1,10 +1,11 @@
-/* Todo Studio – Offline-Hülle: Die Oberfläche öffnet sich auch ohne Netz (Daten dann vom letzten Stand). */
-const VERSION = 'studio-v50-ideenwand';
-const DATEIEN = ['./', 'index.html', 'style.css', 'googlediagnose.js', 'studio.js', 'push.js', 'weckwort.js', 'gespraech.js', 'chatformat.js', 'jarvis.js', 'dateien.js', 'ideenlogik.js', 'ideenansicht.js', 'demo-ideen.js', 'ideenwand.js', 'hud.js', 'wolke.js', 'thema.js', 'brettziehen.js', 'aufgabenlogik.js', 'aufgabenboard.js', 'teamlogik.js', 'weltlogik.js', 'weltkugel.js', 'vendor/d3-array.min.js', 'vendor/d3-geo.min.js', 'welt/countries-110m.json', 'welt/countries-50m.json', 'planer.js', 'demo.js', 'demo-zentrale.js', 'demo-katalog.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
+/* Todo Studio – Offline-Hülle: Die Oberfläche öffnet sich auch ohne Netz (Daten dann vom letzten Stand).
+   VERSION nie von Hand setzen: „node werkzeuge/sw-version.mjs“ leitet sie aus dem Inhalt von web/ ab (Test prüft das). */
+const VERSION = 'studio-b91c681bbb6a';
+const DATEIEN = ['./', 'index.html', 'style.css', 'googlediagnose.js', 'studio.js', 'push.js', 'weckwort.js', 'gespraech.js', 'chatformat.js', 'jarvis.js', 'dateien.js', 'ideenlogik.js', 'ideenansicht.js', 'demo-ideen.js', 'ideenwand.js', 'hud.js', 'wolke.js', 'thema.js', 'brettziehen.js', 'aufgabenlogik.js', 'aufgabenboard.js', 'teamlogik.js', 'gehirnkonfig.js', 'gehirnlogik.js', 'gehirn.js', 'weltlogik.js', 'weltkugel.js', 'vendor/d3-array.min.js', 'vendor/d3-geo.min.js', 'welt/countries-110m.json', 'welt/countries-50m.json', 'planer.js', 'demo.js', 'demo-zentrale.js', 'demo-katalog.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 
 self.addEventListener('install', (e) => {
-  // Einzeln zwischenspeichern: fehlt eine Datei (z. B. ein Icon), scheitert nicht die ganze Offline-Hülle
-  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(DATEIEN.map((f) => c.add(f).catch(() => {})))).then(() => self.skipWaiting()));
+  // Einzeln zwischenspeichern („reload“: am HTTP-Zwischenspeicher vorbei, sonst landen alte Dateien in der neuen Hülle): fehlt eine Datei (z. B. ein Icon), scheitert nicht die ganze Offline-Hülle
+  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(DATEIEN.map((f) => c.add(new Request(f, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

@@ -65,6 +65,15 @@ const DemoZentrale = (() => {
   const KATALOG = window.DEMO_KATALOG || { version: 'leer', bereiche: [] };
   const katalogAgent = (id) => { for (const b of KATALOG.bereiche) { const a = b.agenten.find((x) => x.id === id); if (a) return { ...a, bereichName: b.name }; } return null; };
 
+  /** Nur für Vorführung und Tests: ein Team arbeitet sofort und bleibt aktiv (kein Ablauf, keine Ergebnisse). */
+  function teamVorfuehren({ titel = 'Vorführung', ablauf = 'parallel', schritte = [] } = {}) {
+    const auftrag = { id: 'a' + (nr + 1), titel, ablauf, status: 'laeuft', start: jetzt(), schritte: schritte.map((s) => ({ agentId: s.agentId, name: s.name || (katalogAgent(s.agentId) || {}).name || s.agentId, status: s.status || 'arbeitet', fehler: '', ergebnisId: null })) };
+    for (const s of auftrag.schritte) if (s.status === 'arbeitet') z.aktiveAgenten[s.agentId] = 'arbeitet';
+    z.auftraege.push(auftrag);
+    ereignis('auftrag');
+    return auftrag.id;
+  }
+
   function teamStarten(v) {
     const auftrag = { id: 'a' + (nr + 1), titel: v.titel, ablauf: v.ablauf, status: 'laeuft', start: jetzt(), schritte: v.schritte.map((s) => ({ agentId: s.agentId, name: s.name, status: 'geplant', fehler: '', ergebnisId: null })) };
     z.auftraege.push(auftrag);
@@ -351,7 +360,7 @@ const DemoZentrale = (() => {
 
   return {
     demoWeltlage, demoThema,
-    bild,
+    bild, teamVorfuehren,
     aufruf(methode, pfad, body) {
       if (pfad.startsWith('/api/ereignisse')) {
         // Wie die echte Zentrale: sofort antworten, sobald es etwas Neues gibt (höchstens 2 s warten)

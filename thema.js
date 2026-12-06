@@ -1,4 +1,5 @@
-/* Todo Studio – Darstellung hell/dunkel für das ganze Studio (Automatisch → Hell → Dunkel).
+/* Todo Studio – Darstellung hell/dunkel für das ganze Studio (Dunkel / Hell / Automatisch).
+   Gewählt wird seit 05.12.2026 nur noch in den Einstellungen (Zahnrad, Abschnitt „Darstellung“) – siehe auswahlHtml().
    body[data-thema] gilt überall (Kopf, Gespräch, Dock, Weltkugel); body[data-iw-thema] zusätzlich, solange eine
    Seite in der Schublade offen ist (Ideen-Wand, Aufgaben, Team …) – auf der MO-Seite bleibt es weg.
    Die Wahl steht unter „studio.ideenThema“ (Name aus der Anfangszeit) und gilt für alle Seiten. Ohne Wahl ist das Studio
@@ -26,23 +27,29 @@ const Thema = (() => {
     document.dispatchEvent(new CustomEvent('studio:thema', { detail: hell ? 'hell' : 'dunkel' }));
   }
 
-  /** Nächste Stufe Automatisch → Hell → Dunkel; liefert den Namen für eine Meldung. */
-  function weiter() {
-    const naechstes = { auto: 'hell', hell: 'dunkel', dunkel: 'auto' }[wahl()] || 'auto';
-    try { localStorage.setItem(SCHLUESSEL, naechstes); } catch (e) { /* privater Modus */ }
+  const WAHLEN = ['dunkel', 'hell', 'auto'];
+  const BESCHRIFTUNG = { dunkel: 'Dunkel', hell: 'Hell', auto: 'Automatisch' };
+
+  /** Wahl speichern und sofort anwenden; unbekannte Werte fallen auf den Standard zurück. Liefert den Namen. */
+  function setzen(w) {
+    const neu = WAHLEN.includes(w) ? w : STANDARD;
+    try { localStorage.setItem(SCHLUESSEL, neu); } catch (e) { /* privater Modus */ }
     anwenden();
-    return NAMEN[naechstes];
+    return NAMEN[neu];
   }
 
-  /** Umschalt-Knopf in der Kartensprache der Ideen-Wand (aktion = data-aktion des Knopfs). */
-  function knopfHtml(aktion) {
-    const w = wahl();
-    return `<button type="button" class="knopf klein iw-thema" data-aktion="${aktion}" title="Darstellung: Automatisch → Hell → Dunkel" aria-label="Darstellung umschalten, jetzt ${w === 'auto' ? 'automatisch' : w}">${w === 'hell' ? '☀ Hell' : w === 'dunkel' ? '☾ Dunkel' : '◐ Auto'}</button>`;
+  /** Auswahl „Darstellung: Dunkel / Hell / Automatisch“ für den Einstellungs-Dialog (name="thema"). */
+  function auswahlHtml() {
+    const w = WAHLEN.includes(wahl()) ? wahl() : STANDARD;
+    return `<fieldset class="thema-wahl" id="themaWahl">
+        <legend>Darstellung</legend>
+        <div class="thema-wahl-reihe">${WAHLEN.map((x) => `<label class="thema-wahl-option"><input type="radio" name="thema" value="${x}" ${x === w ? 'checked' : ''}><span>${BESCHRIFTUNG[x]}</span></label>`).join('')}</div>
+      </fieldset>`;
   }
 
   if (hellMedium && hellMedium.addEventListener) hellMedium.addEventListener('change', anwenden);
   document.addEventListener('studio:ansicht', anwenden);
   anwenden();
-  return { wahl, istHell, anwenden, weiter, knopfHtml, NAMEN, STANDARD };
+  return { wahl, istHell, anwenden, setzen, auswahlHtml, NAMEN, STANDARD, WAHLEN };
 })();
 window.Thema = Thema;

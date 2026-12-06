@@ -9,6 +9,10 @@ const Studio = (() => {
   const inhalt = $('#inhalt');
   const dlg = $('#dialog');
   const dlgForm = $('#dialogInhalt');
+  // Darstellung (Einstellungen): wirkt sofort beim Antippen, nicht erst beim Speichern
+  dlgForm.addEventListener('change', (e) => {
+    if (e.target && e.target.name === 'thema' && window.Thema) Thema.setzen(e.target.value);
+  });
   const TITEL = { heute: 'Heute', aufgaben: 'Aufgaben', termine: 'Termine', ideen: 'Ideen-Wand', mails: 'Mails', notizen: 'Notizen', sitzungen: 'Team' };
   const fremdeAnsichten = {};
 
@@ -324,7 +328,7 @@ const Studio = (() => {
       dlg.returnValue = '';
       dlg.addEventListener('close', () => resolve({ wert: dlg.returnValue, daten: Object.fromEntries(new FormData(dlgForm)) }), { once: true });
       dlg.showModal();
-      const erstes = dlgForm.querySelector('input:not([type=hidden]):not([type=checkbox]),textarea');
+      const erstes = dlgForm.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea');
       if (erstes && !('ontouchstart' in window)) erstes.focus();
     });
   }
@@ -446,6 +450,8 @@ const Studio = (() => {
   async function einstellungenDialog(erstStart) {
     const r = await dialogOeffnen(`<h2>${erstStart ? 'Anmelden' : 'Anmeldung & Einstellungen'}</h2>
       <p class="leise">Es gibt kein Passwort. Sie „melden sich an“, indem Sie dieses Gerät einmal mit zwei Schlüsseln koppeln. Sie bleiben nur auf diesem Gerät gespeichert.</p>
+      ${window.Thema ? Thema.auswahlHtml() : ''}
+      <p class="hilfe">Gilt für alle Seiten und sofort. „Automatisch“ folgt der Einstellung des Geräts.</p>
       <p class="abschnitt">Google-Skript (Aufgaben, Termine, Mails)</p>
       <label class="feld"><span>Web-App-URL (endet auf /exec)</span><input name="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(cfg.url === 'demo' ? '' : cfg.url)}"></label>
       <label class="feld"><span>Studio-Schlüssel</span><input name="schluessel" type="password" autocomplete="off" value="${esc(cfg.schluessel)}"></label>
@@ -734,11 +740,18 @@ window.Studio = Studio;
 Studio.zeichnen();
 if (Studio.cfg.url) Studio.heuteLaden(); else Studio.einstellungenDialog(true);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('sw.js').then((reg) => {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
     // Neue Version auf GitHub? Beim Zurückkehren und alle 10 Minuten nachsehen – offene Fenster bleiben sonst auf altem Stand
-    const pruefen = () => reg.update().catch(() => { /* offline */ });
+    let zuletzt = 0;
+    const pruefen = () => { // höchstens alle 20 s (focus und visibilitychange kommen oft zusammen)
+      if (Date.now() - zuletzt < 20000) return;
+      zuletzt = Date.now();
+      reg.update().catch(() => { /* offline */ });
+    };
     setInterval(pruefen, 10 * 60 * 1000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pruefen(); });
+    window.addEventListener('focus', pruefen); // iPad/Laptop: Fenster wieder in den Vordergrund
+    window.addEventListener('online', pruefen);
   }).catch(() => { /* ohne Offline-Hülle weiter */ });
   let hatteVersion = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {

@@ -468,6 +468,7 @@ const Jarvis = (() => {
   const PRUEFUNG = { laeuft: 'läuft', bestanden: 'bestanden', ueberarbeitet: 'Mängel gefunden, überarbeitet', fehler: 'nicht möglich' };
   const PHASE = { bau: 'baut', antwort: 'arbeitet mit Antwort', anstoss: 'angestoßen', fortsetzen: 'setzt fort', korrektur: 'korrigiert', test: 'wird getestet' };
   const stoppbar = (s) => s.art === 'bau' ? !['fertig', 'gestoppt'].includes(s.status) : ['laeuft', 'wartet'].includes(s.status);
+  let tmBreit = false;   // Team-Übersicht zweispaltig: Gehirn | Panel (ab 1280 px)
   const arbeit = { reiter: 'auftraege', bib: null, bibSuche: '', agentSuche: '', offen: new Set(), fertigOffen: new Set() };
 
   async function katalogLaden() {
@@ -557,25 +558,39 @@ const Jarvis = (() => {
     const sitzungen = T.sitzungenAktiv(z.sitzungen);
     const fertig = T.fertigZuletzt(z.auftraege, 3);
     const fertigS = T.fertigZuletzt(z.sitzungen, 3);
-    let h = `<div class="tm">
-      <div class="tm-kopf" role="group" aria-label="Team auf einen Blick">
+    const kopf = `<div class="tm-kopf" role="group" aria-label="Team auf einen Blick">
         <div class="tm-zahl${k.agenten ? ' an' : ''}"><b>${k.agenten}</b><span>Agenten arbeiten gerade</span></div>
         <div class="tm-zahl${k.auftraege ? ' an' : ''}"><b>${k.auftraege}</b><span>Aufträge laufen</span></div>
         <button type="button" class="tm-zahl tm-zu-freigaben${k.freigaben ? ' warn' : ''}" data-j="zu-freigaben" aria-label="${k.freigaben} Freigabe${k.freigaben === 1 ? '' : 'n'} warten – zu den Freigaben springen"><b>${k.freigaben}</b><span>Freigaben warten</span></button>
-      </div>
-      <section class="tm-abschnitt tm-freigaben${offen.length ? ' hat' : ''}" id="teamFreigaben" aria-labelledby="tmFreigabenTitel">
+      </div>`;
+    const freigaben = `<section class="tm-abschnitt tm-freigaben${offen.length ? ' hat' : ''}" id="teamFreigaben" aria-labelledby="tmFreigabenTitel">
         <h3 id="tmFreigabenTitel" tabindex="-1">Freigaben${offen.length ? ` <span class="iw-zahl">${offen.length}</span>` : ''}</h3>
         ${offen.length ? offen.map(vorschlagHtml).join('') : '<p class="leise">Keine Freigabe wartet.</p>'}
-      </section>
-      <section class="tm-abschnitt" aria-labelledby="tmAuftraegeTitel"><h3 id="tmAuftraegeTitel">Laufende Aufträge${laufend.length ? ` <span class="iw-zahl">${laufend.length}</span>` : ''}</h3>
+      </section>`;
+    let rest = `<section class="tm-abschnitt" aria-labelledby="tmAuftraegeTitel"><h3 id="tmAuftraegeTitel">Laufende Aufträge${laufend.length ? ` <span class="iw-zahl">${laufend.length}</span>` : ''}</h3>
         ${laufend.length ? laufend.map((a) => tmAuftragHtml(a)).join('') : '<p class="leise">Gerade läuft kein Auftrag. Sagen Sie MO etwa: „Plane die Werbung für das nächste PLUGGED-Event.“</p>'}</section>
       <section class="tm-abschnitt" aria-labelledby="tmSitzungenTitel"><h3 id="tmSitzungenTitel">Claude- und Bau-Sitzungen${sitzungen.length ? ` <span class="iw-zahl">${sitzungen.length}</span>` : ''}</h3>
         ${sitzungen.length ? sitzungen.map(tmSitzungHtml).join('') : '<p class="leise">Keine Sitzung aktiv.</p>'}</section>`;
     const fertigBlock = (id, titel, liste, fn) => liste.length ? `<details class="tm-fertig" data-fertig="${id}"${arbeit.fertigOffen.has(id) ? ' open' : ''}><summary>${titel} (${liste.length})</summary>${liste.map(fn).join('')}</details>` : '';
-    h += fertigBlock('auftraege', 'Fertige Aufträge der letzten 3 Tage', fertig, (a) => tmAuftragHtml(a, true));
-    h += fertigBlock('sitzungen', 'Beendete Sitzungen der letzten 3 Tage', fertigS, tmSitzungHtml);
-    h += `<p class="leise tm-ordner">Freigeschaltete Ordner für Claude-Sitzungen: ${z.ordner.length ? z.ordner.map(esc).join(', ') : 'keine'}</p></div>`;
-    return h;
+    rest += fertigBlock('auftraege', 'Fertige Aufträge der letzten 3 Tage', fertig, (a) => tmAuftragHtml(a, true));
+    rest += fertigBlock('sitzungen', 'Beendete Sitzungen der letzten 3 Tage', fertigS, tmSitzungHtml);
+    rest += `<p class="leise tm-ordner">Freigeschaltete Ordner für Claude-Sitzungen: ${z.ordner.length ? z.ordner.map(esc).join(', ') : 'keine'}</p>`;
+    // Agenten-Gehirn (web/gehirn.js) – ersetzt auf der Team-Seite die Agenten-Wolke
+    if (!j.katalog) katalogLaden();
+    const g = window.Gehirn ? Gehirn.html(z, j.katalog) : null;
+    tmBreit = !!(g && g.geo.breit);
+    if (!g) return `<div class="tm">${kopf}${freigaben}${rest}</div>`;
+    const liste = g.geo.modus === 'tablet' ? `<div class="gh-liste" id="ghListe" role="region" aria-label="Agenten des gewählten Bereichs" aria-live="polite"${g.detail ? '' : ' hidden'}>${g.detail}</div>` : '';
+    if (tmBreit) {
+      // Ab 1280 px: Kennzahlen oben im Panel rechts – so bleibt dem Gehirn links die volle Höhe
+      return `<div class="tm tm-breit" style="--tm-panel:${g.geo.panel}px"><div class="tm-haupt">
+        <div class="tm-spalte-gehirn">${g.gehirn}</div>
+        <aside class="tm-panel" aria-label="Kennzahlen, Agenten des gewählten Bereichs, Freigaben und Aufträge">
+          ${kopf}<div class="gh-panel-detail" role="region" aria-label="Gewählter Bereich" aria-live="polite">${g.detail || '<p class="gh-hinweis">Bereich im Gehirn antippen oder mit Tab + Enter wählen – seine Agenten erscheinen hier.</p>'}</div>
+          ${freigaben}${rest}</aside></div></div>`;
+    }
+    // Wartet eine Freigabe, steht sie vor dem Gehirn (dringend) – sonst kommt das Gehirn direkt unter die Kennzahlen
+    return offen.length ? `<div class="tm">${kopf}${freigaben}${g.gehirn}${liste}${rest}</div>` : `<div class="tm">${kopf}${g.gehirn}${liste}${freigaben}${rest}</div>`;
   }
   // Laufzeiten ohne Neuladen weiterzählen (die Zentrale meldet Änderungen ohnehin live)
   setInterval(() => {
@@ -620,7 +635,7 @@ const Jarvis = (() => {
         <span class="titel"><b>${esc(a.name)}</b>${a.leitung ? ' <span class="chip">Leitung</span>' : ''}${a.rechte === 'web' ? ' <span class="chip">Websuche</span>' : ''}${a.eigen ? ' <span class="chip">eigen</span>' : ''}${aktiv[a.id] ? ` <span class="chip gruen">${esc(aktiv[a.id])}</span>` : ''}</span>
         <span class="leise">${esc(a.aufgabe)} → ${esc(a.liefert)}</span>
         ${(a.unter || []).length ? `<span class="unter-liste">${a.unter.filter((u) => !s || passt(u) || passt(a)).map((u) => `<button class="unter-agent" data-j="unter-zeigen" data-id="${esc(u.id)}" title="${esc(u.aufgabe)}">${esc(u.name)}${aktiv[u.id] ? ' ●' : ''}</button>`).join('')}</span>` : ''}
-        <span class="zeile-knoepfe"><button class="knopf klein" data-j="agent-beauftragen" data-id="${esc(a.id)}">Beauftragen …</button><button class="knopf klein" data-j="agent-zeigen" data-id="${esc(a.id)}">In der Wolke zeigen</button></span>
+        <span class="zeile-knoepfe"><button class="knopf klein" data-j="agent-beauftragen" data-id="${esc(a.id)}">Beauftragen …</button><button class="knopf klein" data-j="agent-zeigen" data-id="${esc(a.id)}">Im Gehirn zeigen</button></span>
       </li>`).join('') + '</ul>';
       h += '</div>';
     }
@@ -768,6 +783,7 @@ const Jarvis = (() => {
     if (arbeit.reiter === 'bibliothek') h += `<input class="suche" id="bibSuche" type="search" placeholder="Bibliothek durchsuchen …" value="${esc(arbeit.bibSuche)}"><div id="arbeitListe">${bibliothekListe()}</div>`;
     if (arbeit.reiter === 'agenten') h += `<input class="suche" id="agentSuche" type="search" placeholder="Agenten suchen (z. B. Instagram, Sponsoren, Preise) …" value="${esc(arbeit.agentSuche)}"><div id="arbeitListe">${agentenListe()}</div>`;
     if (arbeit.reiter === 'meldungen') h += meldungenHtml(z);
+    document.body.toggleAttribute('data-tm-breit', arbeit.reiter === 'auftraege' && tmBreit);
     return h;
   }
 
@@ -801,7 +817,38 @@ const Jarvis = (() => {
     } catch (err) { toast(err.message, 6000); }
   }
 
-  Studio.ansichtRegistrieren('sitzungen', { zeichnen: sitzungenZeichnen, klick: () => {} });
+  // Neuzeichnen (Live-Daten alle paar Sekunden) behält Fokus und Scroll-Stand – wichtig fürs Gehirn mit der Tastatur
+  function teamMerken() {
+    const f = document.activeElement;
+    const r = (sel) => { const e = document.querySelector(sel); return e ? e.scrollTop : 0; };
+    return { j: f && f.dataset ? f.dataset.j || '' : '', id: f && f.dataset ? f.dataset.id || '' : '', fid: f && f.id ? f.id : '', oben: $('#inhalt').scrollTop, gehirn: r('.tm-spalte-gehirn'), panel: r('.tm-panel') };
+  }
+  function teamWiederherstellen(m) {
+    $('#inhalt').scrollTop = m.oben;
+    const g = document.querySelector('.tm-spalte-gehirn'); if (g) g.scrollTop = m.gehirn;
+    const p = document.querySelector('.tm-panel'); if (p) p.scrollTop = m.panel;
+    const gz = window.Gehirn && Gehirn.zustand;
+    if (gz && gz.fokusNach) { const k = document.querySelector(`.gh-ziel[data-id="${CSS.escape(gz.fokusNach)}"]`); gz.fokusNach = ''; if (k) { k.focus({ preventScroll: true }); return; } }
+    let el = null;
+    if (m.j) el = document.querySelector(`#inhalt [data-j="${m.j}"]${m.id ? `[data-id="${CSS.escape(m.id)}"]` : ''}`);
+    else if (m.fid && m.fid !== 'inhalt') el = document.getElementById(m.fid);
+    if (el && el !== document.activeElement && $('#inhalt').contains(el)) el.focus({ preventScroll: true });
+  }
+  Studio.ansichtRegistrieren('sitzungen', { zeichnen: sitzungenZeichnen, klick: () => {}, merken: teamMerken, wiederherstellen: teamWiederherstellen });
+  document.addEventListener('studio:ansicht', (ev) => { if (ev.detail !== 'sitzungen') { document.body.removeAttribute('data-tm-breit'); if (window.Gehirn && Gehirn.blatt.open) Gehirn.blatt.close(); } });
+  // Breite geändert (Drehen, Fenster): Gehirn neu anordnen
+  let tmGroesse = 0;
+  const tmNeuMessen = () => {
+    clearTimeout(tmGroesse);
+    tmGroesse = setTimeout(() => {
+      if (Studio.z.ansicht !== 'sitzungen' || arbeit.reiter !== 'auftraege' || !window.Gehirn || !Gehirn.zustand.geo) return;
+      const a = Gehirn.zustand.geo, n = Gehirn.geometrie();
+      if (a.modus !== n.modus || a.breit !== n.breit || Math.abs(a.breite - n.breite) > 4) Studio.zeichnen();
+    }, 150);
+  };
+  window.addEventListener('resize', tmNeuMessen);
+  window.addEventListener('studio-layout', tmNeuMessen);   // Chat auf-/zugeklappt
+  if (window.Gehirn) Gehirn.blatt.addEventListener('click', jKlick);
 
   function agentZuKarte(id) {
     if (!j.katalog) return null;
@@ -883,7 +930,9 @@ const Jarvis = (() => {
       const a = ((j.zustand && j.zustand.auftraege) || []).find((x) => x.id === id);
       arbeit.reiter = 'bibliothek'; arbeit.bibSuche = a ? a.titel : ''; arbeit.bib = null; Studio.zeichnen();
     }
+    if (was && was.startsWith('gh-') && window.Gehirn) { if (Gehirn.klick(was, id, el)) Studio.zeichnen(); return; }
     if (was === 'agent-beauftragen') {
+      if (window.Gehirn && Gehirn.blatt.open) Gehirn.blatt.close();
       const a = agentZuKarte(id);
       Studio.oeffne('jarvis');
       eingabe.value = `Beauftrage bitte den ${a ? a.name : id}: `;
@@ -891,7 +940,15 @@ const Jarvis = (() => {
       $('#agentKarte').hidden = true;
     }
     if (was === 'unter-zeigen') { const a = agentZuKarte(id); if (a) { const r = el.getBoundingClientRect(); agentKarte(a, r.left, r.top); } }
-    if (was === 'agent-zeigen') { Studio.oeffne('jarvis'); if (window.Wolke && Wolke.fokus) Wolke.fokus(id); }
+    if (was === 'agent-zeigen') {
+      // Im Gehirn zeigen: Übersicht öffnen, Bereich wählen, Agent aufgeklappt
+      arbeit.reiter = 'auftraege';
+      if (window.Gehirn) Gehirn.zeigen(id, j.katalog);
+      Studio.zeichnen();
+      const gz = window.Gehirn && Gehirn.zustand;
+      const k = gz && document.querySelector(`.gh-ziel[data-id="${CSS.escape(gz.auswahl)}"]`);
+      if (k) { k.scrollIntoView({ block: 'center' }); if (Gehirn.blattModus(gz.geo)) Gehirn.klick('gh-wahl', gz.auswahl, k, gz.agent); else k.focus({ preventScroll: true }); }
+    }
     if (was === 'kanal-kopieren') { const k = j.zustand && j.zustand.ntfy && j.zustand.ntfy.kanal; if (k) navigator.clipboard.writeText(k).then(() => toast('Kanalname kopiert.'), () => toast(k)); }
     if (was === 'neustart') zentraleNeustarten();
     if (was === 'veroeffentlichen') umbauVeroeffentlichen();

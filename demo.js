@@ -96,7 +96,11 @@ const DemoStudio = (() => {
       if (p.erledigt) { const i = aufgaben.findIndex((x) => x.id === p.id); if (i < 0) throw new Error('Aufgabe nicht gefunden.'); const [a] = aufgaben.splice(i, 1); a.erledigt = true; a.erledigtAm = h; erledigt.unshift(a); return a; }
       const i = erledigt.findIndex((x) => x.id === p.id); if (i < 0) throw new Error('Aufgabe nicht gefunden.'); const [a] = erledigt.splice(i, 1); a.erledigt = false; a.erledigtAm = null; aufgaben.push(a); return a;
     },
-    'aufgabe.loeschen': (p) => { aufgaben.splice(aufgaben.findIndex((x) => x.id === p.id), 1); return { geloescht: p.id }; },
+    'aufgabe.loeschen': (p) => {
+      // offen oder erledigt – nie eine andere Aufgabe treffen, wenn die ID fehlt
+      for (const liste of [aufgaben, erledigt]) { const i = liste.findIndex((x) => x.id === p.id); if (i >= 0) { liste.splice(i, 1); return { geloescht: p.id }; } }
+      throw new Error('Aufgabe nicht gefunden.');
+    },
     'ideen.liste': () => ideen.slice(),
     'idee.neu': (p) => { const i = { id: neueId(), text: p.text, erstellt: h + 'T12:00' }; ideen.unshift(i); return i; },
     'idee.aendern': (p) => { ideen.find((x) => x.id === p.id).text = p.text; return { id: p.id }; },

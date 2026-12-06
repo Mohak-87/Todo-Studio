@@ -365,6 +365,15 @@ dialog::backdrop { background: rgba(4, 3, 10, .6); }
 .hilfe { margin: -2px 0 8px; font-size: .78rem; color: var(--text-3); }
 .hilfe code { font: 12px ui-monospace, Consolas, monospace; color: var(--text-2); background: rgba(255, 255, 255, .06); padding: 1px 5px; border-radius: 6px; }
 .abschnitt { margin: 18px 0 4px; font-size: .72rem; text-transform: uppercase; letter-spacing: .12em; color: var(--akzent); }
+/* Einstellungen: Darstellung Dunkel / Hell / Automatisch (Logik in thema.js) */
+.thema-wahl { border: 0; margin: 14px 0 6px; padding: 0; min-width: 0; }
+.thema-wahl legend { padding: 0; margin-bottom: 6px; font-size: .72rem; text-transform: uppercase; letter-spacing: .12em; color: var(--akzent); }
+.thema-wahl-reihe { display: flex; border: 1px solid var(--kante-hell); border-radius: 12px; padding: 3px; gap: 2px; background: var(--glas-hell); }
+.thema-wahl-option { flex: 1; position: relative; }
+.thema-wahl-option input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.thema-wahl-option span { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 9px; font-size: .92rem; color: var(--text-2); }
+.thema-wahl-option input:checked + span { background: var(--text); color: var(--grund); font-weight: 600; }
+.thema-wahl-option input:focus-visible + span { outline: 2px solid var(--akzent); outline-offset: 2px; }
 
 /* Arbeit: Reiter, Suche, Bereiche, Ergebnisse */
 .reiter { display: flex; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 14px; background: rgba(255, 255, 255, .05); border: 1px solid var(--kante); }
@@ -847,41 +856,130 @@ body[data-iw-thema="hell"] .hinweis-zeile { color: var(--text); }
 }
 @media (prefers-reduced-motion: reduce) { .iw-spalte { transition: none; } }
 
-/* ───────── Aufgaben-Board (web/aufgabenboard.js) – Kartensprache der Ideen-Wand, dazu Prio und Überfällig ───────── */
-.ab { --ab-p1: #fb7185; --ab-p2: #7dd3fc; --ab-p3: #a8b0bd; --ab-rot-text: #fecdd3; --ab-rot-grund: rgba(244, 63, 94, .2); --ab-rot-rand: rgba(251, 113, 133, .75); --ab-heute: #fde68a; }
-.ab-zahlen { font-size: .84rem; color: var(--text-2); }
-.ab-rot { color: var(--ab-rot-text); }
-.ab-hinweis { margin: 0; font-size: .8rem; color: var(--text-2); padding: 6px 10px; border: 1px dashed var(--kante); border-radius: 10px; }
-.ab-karte { box-shadow: inset 4px 0 0 var(--ab-pfarbe, transparent), 0 2px 10px rgba(0, 0, 0, .18); padding-left: 8px; }
-.ab-karte.prio-1 { --ab-pfarbe: var(--ab-p1); } .ab-karte.prio-2 { --ab-pfarbe: var(--ab-p2); } .ab-karte.prio-3 { --ab-pfarbe: var(--ab-p3); }
-.ab-karte.ab-ueber { border-color: var(--ab-rot-rand); }
-.ab-karte.ab-fertig .iw-titel { color: var(--text-2); }
-.ab-prio { display: inline-flex; align-items: center; gap: 5px; font-size: .72rem; font-weight: 700; color: var(--text); padding: 2px 8px 2px 6px; border-radius: 999px; border: 1px solid var(--kante); background: var(--glas-hell); }
-.ab-prio i { width: 9px; height: 9px; border-radius: 50%; background: var(--ab-pfarbe, var(--ab-p2)); }
-.ab-prio.p1 { --ab-pfarbe: var(--ab-p1); border-color: var(--ab-p1); } .ab-prio.p2 { --ab-pfarbe: var(--ab-p2); } .ab-prio.p3 { --ab-pfarbe: var(--ab-p3); font-weight: 600; color: var(--text-2); }
-.ab-faellig.heute { border-color: var(--ab-heute); color: var(--text); }
-.ab-faellig.rot { border-color: var(--ab-rot-rand); color: var(--ab-rot-text); background: var(--ab-rot-grund); font-weight: 600; }
-.ab-ueberfaellig { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-size: .76rem; font-weight: 700; color: var(--ab-rot-text); background: var(--ab-rot-grund);
-  border: 1px solid var(--ab-rot-rand); padding: 2px 9px 2px 4px; border-radius: 999px; }
-.ab-ueberfaellig b { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--ab-p1); color: #2a0610; font-size: .72rem; font-weight: 800; }
-.ab-ueber-zahl { font-size: .72rem; font-weight: 700; color: var(--ab-rot-text); background: var(--ab-rot-grund); border: 1px solid var(--ab-rot-rand); padding: 1px 8px; border-radius: 999px; }
-.ab-erledigt-am { color: var(--text-2); }
-.ab-spalte { flex: 1 0 200px; }
-.ab-spalte.s-erledigt .iw-karten { flex: 0 1 auto; }
+/* ───────── Aufgaben-Board (web/aufgabenboard.js) – ruhige Karten (12/2026): vier Angaben, höchstens zwei Signale ─────────
+   Signalfarben nur hier (nie auf der Team-Seite): --signal-overdue, --signal-p1. Texte: --text (text-1), --text-2. */
+.ab, #abBlatt { --signal-overdue: #ff8a80; --signal-p1: #ffb547; }
+body[data-iw-thema="hell"] .schublade .ab, body[data-iw-thema="hell"] #abBlatt, body[data-iw-thema="hell"] .iw-geist.ab-karte { --signal-overdue: #b3261e; --signal-p1: #8a4b00; }
+.iw-geist.ab-karte { --signal-overdue: #ff8a80; --signal-p1: #ffb547; padding: 0; display: block; }
+.ab-sym { display: inline-block; min-width: 1em; text-align: center; }
+.ab-zahlen { font-size: 13px; color: var(--text-2); }
+.ab-rot { color: var(--signal-overdue); display: inline-flex; gap: 4px; }
+.ab-hinweis { margin: 0; font-size: 13px; color: var(--text-2); padding: 6px 10px; border: 1px dashed var(--kante); border-radius: 10px; }
+
+/* Reiter je Spalte mit Zähler – überall; sichtbare Spalten sind unterstrichen */
+.ab .ab-reiterleiste { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; border-bottom: 1px solid var(--kante); flex: none; }
+.ab .ab-reiter { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 0; padding: 0 6px; border: 0; border-bottom: 3px solid transparent;
+  border-radius: 8px 8px 0 0; background: none; color: var(--text-2); font-size: 14px; white-space: nowrap; }
+.ab .ab-reiter:hover { color: var(--text); background: var(--glas-hell); }
+.ab .ab-reiter.aktiv { color: var(--text); font-weight: 700; border-bottom-color: var(--text); }
+.ab .ab-reiter.iw-ziel { outline: 2px dashed var(--iw-fokus); outline-offset: -4px; background: var(--iw-ziel); }
+.ab-reiter-zahl { font-size: 12px; font-weight: 600; min-width: 22px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--kante); color: var(--text); line-height: 18px; text-align: center; }
+
+/* Brett: 1 · 2 · 3 · 4 Spalten nebeneinander (JS setzt --ab-spalten), nie waagerecht scrollen */
+.ab-brett { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--ab-spalten, 4), minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 8px; overflow: hidden; }
+@media (min-width: 1280px) { .ab-brett { grid-template-columns: repeat(var(--ab-spalten, 4), minmax(280px, 1fr)); } }
+.ab .ab-spalte { flex: none; max-width: none; min-width: 0; }
+.ab-spalte-kopf { padding: 10px 12px 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ab-spalte-kopf h3 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; color: var(--text); }
+.ab-zahl { font-size: 12px; font-weight: 600; padding: 0 8px; line-height: 18px; border-radius: 999px; border: 1px solid var(--kante); color: var(--text-2); }
+.ab-ueber-zahl { font-size: 13px; font-weight: 600; color: var(--signal-overdue); display: inline-flex; gap: 4px; }
+.ab .ab-karten { list-style: none; margin: 0; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; flex: 1; min-height: 60px; scrollbar-width: thin; }
+.ab-spalte.s-erledigt .ab-karten { flex: 0 1 auto; }
 .ab-spalte.s-erledigt { overflow-y: auto; }
+.ab-tipp { font-size: 12px; }
+
+/* Karte: die ganze Karte ist ein Knopf; Padding 12/14, Titel 16/22 (ab 1024 px 15/21), Meta 13 */
+.ab-karte { position: relative; flex: none; border-radius: 14px; background: var(--iw-karte); border: 1px solid var(--iw-karte-rand); cursor: pointer; user-select: none; -webkit-user-select: none; }
+.ab-karte:hover { border-color: var(--kante-hell); }
+.ab-karte.ab-ueber { box-shadow: inset 3px 0 0 var(--signal-overdue); }
+.ab-karte.ab-gewaehlt { border-color: var(--iw-fokus); }
+.ab-karte.iw-zieht { opacity: .35; }
+.ab-karte-knopf { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: 56px; padding: 12px 14px; border-radius: 14px; cursor: pointer; }
+.ab-karte-knopf:focus-visible { outline: 3px solid var(--iw-fokus); outline-offset: 2px; }
+.ab-kopf { display: flex; align-items: flex-start; gap: 8px; }
+.ab-titel { flex: 1; min-width: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: var(--text); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ab-p1 { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 13px; line-height: 22px; font-weight: 700; color: var(--signal-p1); }
+.ab-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.ab-angabe { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.ab-angabe.ab-ueberfaellig { color: var(--signal-overdue); font-weight: 600; }
+.ab-fertig .ab-titel { color: var(--text-2); }
+@media (min-width: 1024px) { .ab-titel { font-size: 15px; line-height: 21px; } .ab-p1 { line-height: 21px; } }
+
 .ab-aelter { margin: 0 8px 10px; border: 1px solid var(--kante); border-radius: 12px; padding: 4px 8px; }
-.ab-aelter summary { cursor: pointer; font-size: .8rem; color: var(--text-2); min-height: 36px; display: flex; align-items: center; }
-.ab-aelter .iw-karten { padding: 4px 0 8px; overflow: visible; }
+.ab-aelter summary { cursor: pointer; font-size: 13px; color: var(--text-2); min-height: 44px; display: flex; align-items: center; }
+.ab-aelter .ab-karten { padding: 4px 0 8px; overflow: visible; }
 .ab-liste { overflow-y: auto; min-height: 0; }
-.iw-geist.ab-karte { --ab-p1: #fb7185; --ab-p2: #7dd3fc; --ab-p3: #a8b0bd; --ab-rot-text: #fecdd3; --ab-rot-grund: rgba(244, 63, 94, .2); --ab-rot-rand: rgba(251, 113, 133, .75); }
-body[data-iw-thema="hell"] .schublade .ab, body[data-iw-thema="hell"] .iw-geist.ab-karte {
-  --ab-p1: #be123c; --ab-p2: #0369a1; --ab-p3: #5b6472; --ab-rot-text: #9f1239; --ab-rot-grund: #ffe4e6; --ab-rot-rand: #e11d48; --ab-heute: #b45309;
+@media (max-width: 599px) {
+  .ab .ab-reiter { flex-direction: column; gap: 2px; padding: 4px 2px; font-size: 13px; line-height: 16px; }
+  .ab-tipp { display: none; }
+  .ab .ab-karten { padding: 8px 0 10px; }
+  .ab .ab-spalte { border: 0; background: none; }
+  /* Der Reiter nennt Spalte und Zahl schon – der Kopf bleibt nur für Bildschirmleser */
+  .ab-spalte-kopf { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-body[data-iw-thema="hell"] .ab-ueberfaellig b { color: #fff; }
-@media (max-width: 860px) {
-  .ab-spalte { flex: 0 0 86%; }
-  .ab-zahlen { flex: 1 1 auto; }
-  .ab-aelter summary { min-height: 44px; }
+@media (max-width: 860px) { .ab .iw-leiste-rechts .knopf { justify-content: center; } }
+@media (max-width: 860px) { .ab-zahlen { flex: 1 1 auto; } }
+
+/* Board-Seite: Schublade über die volle Breite; mit offenem Chat bzw. Panel rückt sie nach links */
+body[data-ansicht="aufgaben"].ab-panel-offen .schublade { right: 448px; }
+
+/* Detail-Blatt: Handy von unten (90 % Höhe) · 600–1023 Seitenblatt 420 · 1024–1279 Seitenblatt 380 · ab 1280 Panel 420 neben dem Board */
+dialog.ab-blatt { padding: 0; overflow: hidden; display: none; flex-direction: column; color: var(--text); }
+dialog.ab-blatt[open] { display: flex; }
+dialog.ab-blatt::backdrop { background: rgba(4, 3, 10, .5); }
+.ab-b-griff { display: none; }
+.ab-b-kopf { position: relative; flex: none; padding: 16px 64px 12px 20px; border-bottom: 1px solid var(--kante); }
+.ab-b-ober { margin: 0 0 4px; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.ab-b-kopf h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 700; overflow-wrap: anywhere; outline: none; }
+.ab-b-kopf h2:focus-visible { outline: 3px solid var(--iw-fokus, #c4b5fd); outline-offset: 2px; border-radius: 6px; }
+.ab-b-signale { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+.ab-signal { display: inline-flex; gap: 4px; }
+.ab-signal.ab-ueberfaellig { color: var(--signal-overdue); }
+.ab-signal.ab-p1 { color: var(--signal-p1); }
+.ab-b-zu { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; }
+.ab-b-rumpf { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 20px 10px; display: flex; flex-direction: column; gap: 14px; }
+.ab-b-aktionen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ab-b-aktionen .knopf, .ab-b-fuss .knopf, .ab-b-reihe .knopf { min-height: 44px; justify-content: center; font-weight: 600; }
+.ab-b-status, .ab-blatt .feld { margin: 0; }
+.ab-blatt .feld select, .ab-blatt .feld input, .ab-blatt .feld textarea { min-height: 44px; }
+.ab-b-prio { border: 1px solid var(--kante); border-radius: 12px; padding: 4px 4px 4px; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.ab-b-prio legend { font-size: 13px; color: var(--text-2); padding: 0 4px; }
+.ab-b-prio-wahl { position: relative; }
+.ab-b-prio-wahl input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.ab-b-prio-wahl span { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 9px; font-size: 14px; color: var(--text-2); text-align: center; }
+.ab-b-prio-wahl input:checked + span { background: var(--text); color: var(--grund); font-weight: 700; }
+.ab-b-prio-wahl input:focus-visible + span { outline: 3px solid var(--iw-fokus, #c4b5fd); outline-offset: 2px; }
+.ab-b-info { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+.ab-b-info dt { color: var(--text-2); } .ab-b-info dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.ab-b-abschnitt { display: flex; flex-direction: column; gap: 8px; }
+.ab-b-abschnitt h3 { margin: 0; font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-2); font-weight: 600; }
+.ab-b-abschnitt .knopf.klein { align-self: flex-start; min-height: 44px; }
+.ab-b-notiz { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; color: var(--text); }
+.ab-b-leer { margin: 0; font-size: 14px; color: var(--text-2); }
+.ab-b-form { border: 1px solid var(--kante); border-radius: 14px; padding: 12px; }
+.ab-b-reihe { display: flex; gap: 8px; justify-content: flex-end; }
+.ab-b-link { margin: 0; font-size: 14px; }
+.ab-b-fuss { flex: none; display: flex; gap: 8px; align-items: center; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--kante); }
+.ab-b-fuss .gefahr { margin-right: auto; }
+dialog.ab-blatt :focus-visible { outline: 3px solid var(--iw-fokus, #c4b5fd); outline-offset: 2px; }
+dialog.ab-blatt { --iw-fokus: #c4b5fd; }
+body[data-iw-thema="hell"] dialog.ab-blatt { --iw-fokus: #5b3fd6; }
+@media (max-width: 599px) {
+  dialog.ab-blatt { width: 100%; max-width: 100%; height: 90dvh; max-height: 90dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; border-bottom: 0; }
+  .ab-b-griff { display: block; flex: none; width: 40px; height: 4px; border-radius: 2px; background: var(--kante-hell); margin: 8px auto 0; }
+  .ab-b-kopf { padding: 8px 64px 12px 16px; }
+  .ab-b-zu { top: 4px; }
+  .ab-b-rumpf { padding: 12px 16px 8px; }
+  .ab-b-fuss { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .ab-b-fuss .knopf { flex: 1; }
+}
+@media (min-width: 600px) {
+  dialog.ab-blatt:not(.ab-panel) { margin: 0 0 0 auto; width: min(420px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 20px 0 0 20px; border-right: 0; }
+}
+@media (min-width: 1024px) { dialog.ab-blatt:not(.ab-panel) { width: 380px; } }
+@media (min-width: 1280px) {
+  dialog.ab-blatt.ab-panel { position: fixed; inset: calc(var(--kopf-h) + 24px + env(safe-area-inset-top)) 16px var(--unten) auto; z-index: 12; margin: 0; width: 420px; max-width: 420px; height: auto; max-height: none; border-radius: var(--radius); }
 }
 
 /* ───────── MO-Seite: Kugel-Symbol bei „Lage“ ───────── */
@@ -984,6 +1082,127 @@ body[data-iw-thema="hell"] .schublade .reiter, body[data-iw-thema="hell"] .schub
   .tm-zahl span { font-size: .72rem; }
 }
 @media (prefers-reduced-motion: reduce) { .tm-st.st-arbeitet i { animation: none; } }
+
+/* ───────── Agenten-Gehirn auf der Team-Seite (web/gehirn.js, web/gehirnlogik.js, Zuordnung web/gehirnkonfig.js) ─────────
+   Eigene Farben (nur hier): Hälften brain-links/-rechts/-mitte, Linien brain-linie, Leuchten glow-*. Keine Signalfarben des Boards. */
+.tm, #ghBlatt {
+  --brain-links: #238c8e; --brain-rechts: #d2693a; --brain-mitte: #7c8596; --brain-linie: #5e6778;
+  --glow-links: #6fd3d5; --glow-rechts: #ffa070; --glow-mitte: var(--text); --gh-glow-text: #05060a;
+}
+body[data-iw-thema="hell"] .schublade .tm, body[data-iw-thema="hell"] #ghBlatt { --brain-linie: #7c8596; --glow-links: #1a7375; --glow-rechts: #b44a1f; --gh-glow-text: #ffffff; }
+/* Kennzahlen: unter 600 px 64 hoch (Zahl 20, Text 12), sonst 72 hoch (Zahl 24). Nicht mehr klebend: über dem
+   Gehirn lag die durchsichtige Leiste sonst auf dessen Beschriftung */
+.tm .tm-kopf { position: static; }
+.tm .tm-zahl { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; height: 72px; min-height: 0; padding: 8px 14px; }
+.tm .tm-zahl b { font-size: 24px; line-height: 1; flex: none; }
+.tm .tm-zahl span { font-size: 12px; line-height: 15px; }
+@media (max-width: 599px) {
+  .tm .tm-kopf { gap: 6px; }
+  .tm .tm-zahl { height: 64px; padding: 6px 8px; gap: 6px; }
+  .tm .tm-zahl b { font-size: 20px; }
+}
+/* Team-Seite: Schublade über die volle Breite (das Gehirn ersetzt die Wolke); mit offenem Chat rückt sie nach links */
+@media (min-width: 861px) {
+  body[data-ansicht="sitzungen"] .schublade { width: auto; right: 16px; }
+  body.chat-offen[data-ansicht="sitzungen"] .schublade { right: calc(min(420px, calc(100vw - 32px)) + 28px); }
+}
+body[data-ansicht="sitzungen"] #inhalt { overflow-x: hidden; }
+body[data-tm-breit][data-ansicht="sitzungen"] #inhalt { display: flex; flex-direction: column; overflow: hidden; }
+.tm-breit { flex: 1; min-height: 0; }
+.tm-breit .tm-kopf { position: static; padding: 0; }
+.tm-breit .tm .tm-zahl, .tm-breit .tm-zahl { padding: 8px 10px; gap: 8px; }
+.tm-haupt { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--tm-panel, 420px); gap: 16px; }
+.tm-spalte-gehirn, .tm-panel { min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.tm-panel { display: flex; flex-direction: column; gap: 14px; padding: 2px 4px 8px 2px; }
+.gh-panel-detail { border: 1px solid var(--kante); border-radius: 16px; padding: 12px 14px; background: var(--tm-flaeche); }
+.gh-hinweis { margin: 0; font-size: 13px; color: var(--text-2); }
+
+/* Gehirn */
+.gh { display: flex; flex-direction: column; gap: 8px; }
+.gh-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.gh-kopf h3 { margin: 0; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-2); }
+.gh-zusammen { margin: 0; font-size: 13px; color: var(--text-2); }
+.gh-zeile { display: flex; flex-direction: column; gap: 6px; }
+.gh[data-modus="laptop"] .gh-zeile { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
+.gh-legende { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.gh-leg { display: inline-flex; align-items: center; gap: 6px; }
+.gh-leg i { width: 10px; height: 10px; border-radius: 50%; background: var(--brain-mitte); }
+.gh-leg.s-links i { background: var(--brain-links); } .gh-leg.s-rechts i { background: var(--brain-rechts); }
+.gh-leg-aktiv i { background: none; outline: 2px solid var(--text-2); outline-offset: 1px; width: 8px; height: 8px; }
+.gh-flaeche { position: relative; margin: 4px auto 0; max-width: 100%; }
+.gh-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gh-lappen { stroke-width: 1.5; }
+.gh-lappen.s-links { fill: color-mix(in srgb, var(--brain-links) 7%, transparent); stroke: var(--brain-links); }
+.gh-lappen.s-rechts { fill: color-mix(in srgb, var(--brain-rechts) 7%, transparent); stroke: var(--brain-rechts); }
+.gh-windung { fill: none; stroke: var(--brain-linie); stroke-width: 1.5; opacity: .5; }
+.gh-spalt { stroke: var(--brain-linie); stroke-width: 1.5; stroke-dasharray: 3 7; }
+.gh-teamlinie { fill: none; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 10 6; animation: gh-fluss 1.4s linear infinite; }
+.gh-teamlinie.s-links { stroke: var(--glow-links); } .gh-teamlinie.s-rechts { stroke: var(--glow-rechts); } .gh-teamlinie.s-mitte { stroke: var(--glow-mitte); }
+@keyframes gh-fluss { to { stroke-dashoffset: -32; } }
+.gh-mo { position: absolute; border-radius: 50%; display: grid; place-items: center; background: var(--jarvis); color: #0b0d12; font-weight: 800; font-size: 14px; letter-spacing: .12em;
+  box-shadow: 0 0 0 4px rgba(167, 139, 250, .18); z-index: 1; }
+.gh-mo span { margin-left: .12em; }
+body[data-iw-thema="hell"] .gh-mo { color: #ffffff; box-shadow: 0 0 0 4px rgba(109, 40, 217, .18); }
+.gh-ziel { position: absolute; z-index: 2; margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; border-radius: 12px; }
+.gh-ziel[data-seite="links"], .gh-detail.s-links { --gh-farbe: var(--brain-links); --gh-glow: var(--glow-links); }
+.gh-ziel[data-seite="rechts"], .gh-detail.s-rechts { --gh-farbe: var(--brain-rechts); --gh-glow: var(--glow-rechts); }
+.gh-ziel[data-seite="mitte"], .gh-detail.s-mitte { --gh-farbe: var(--brain-mitte); --gh-glow: var(--glow-mitte); }
+.gh-punkt { position: absolute; border-radius: 50%; background: var(--gh-farbe); transition: transform .15s ease; }
+.gh-ziel:hover .gh-punkt { transform: scale(1.08); }
+.gh-name { position: absolute; font-size: 12px; line-height: 16px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 0 3px var(--gh-grund, #0d0f14), 0 0 3px var(--gh-grund, #0d0f14), 0 0 2px var(--gh-grund, #0d0f14); }
+body[data-iw-thema="hell"] .gh-name { --gh-grund: #f6f7fa; }
+.gh[data-modus="handy"] .gh-name { white-space: nowrap; }
+.gh-ziel.gewaehlt .gh-name { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.gh-ziel.gewaehlt .gh-punkt { box-shadow: 0 0 0 3px var(--text); }
+/* Aktiv: 2-px-Ring in Glow-Farbe (erkennbar auch ohne Halo) + weicher Halo 12 px, 40 % */
+.gh-ziel.aktiv .gh-punkt, .gh-agent-zeile.aktiv .gh-agent-punkt {
+  outline: 2px solid var(--gh-glow); outline-offset: 2px; box-shadow: 0 0 12px 2px color-mix(in srgb, var(--gh-glow) 40%, transparent); animation: gh-puls 2.4s ease-in-out infinite;
+}
+@keyframes gh-puls { 50% { box-shadow: 0 0 12px 7px color-mix(in srgb, var(--gh-glow) 40%, transparent); } }
+.gh-zahl { position: absolute; z-index: 1; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--gh-glow); color: var(--gh-glow-text); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.gh-ziel:focus-visible, .gh-agent:focus-visible, .gh-detail h3:focus-visible { outline: 3px solid var(--iw-fokus, #c4b5fd); outline-offset: 2px; }
+.gh-tip { display: none; position: absolute; z-index: 5; bottom: calc(100% + 6px); left: 0; width: max-content; max-width: 260px; padding: 8px 10px; border-radius: 10px;
+  background: rgba(16, 18, 24, .96); border: 1px solid var(--kante-hell); color: var(--text); font-size: 12px; line-height: 16px; text-align: left; pointer-events: none; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
+.gh-ziel[data-seite="rechts"] .gh-tip { left: auto; right: 0; }
+.gh-tip.unten { bottom: auto; top: calc(100% + 6px); }
+.gh-tip b, .gh-tip span { display: block; } .gh-tip span { color: var(--text-2); }
+.gh-ziel:hover .gh-tip, .gh-ziel:focus-visible .gh-tip { display: block; }
+body[data-iw-thema="hell"] .gh-tip { background: #ffffff; box-shadow: 0 8px 24px rgba(21, 24, 33, .2); }
+/* Agentenliste eines Bereichs (Panel, Blatt, Liste darunter): jeder Agent ein Knoten (28 px) mit Name und Status */
+.gh-detail { display: flex; flex-direction: column; gap: 10px; }
+.gh-detail-kopf { position: relative; padding-right: 52px; }
+.gh-ober { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.gh-detail h3 { margin: 2px 0 0; font-size: 17px; line-height: 23px; color: var(--text); letter-spacing: 0; text-transform: none; }
+.gh-unter { margin: 2px 0 0; font-size: 13px; color: var(--text-2); }
+.gh-zu { position: absolute; top: -2px; right: -4px; width: 44px; height: 44px; }
+.gh-agenten { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.gh-agent { width: 100%; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 44px; padding: 6px 8px; border: 1px solid transparent;
+  border-radius: 12px; background: none; color: var(--text); text-align: left; font-size: 14px; }
+.gh-agent:hover { background: var(--glas-hell); border-color: var(--kante); }
+.gh-agent-punkt { width: 28px; height: 28px; border-radius: 50%; background: var(--gh-farbe); }
+.gh-agent-name small { font-size: 12px; color: var(--text-2); font-weight: 600; margin-left: 4px; }
+.gh-agent-info { margin: 2px 0 8px 46px; font-size: 13px; color: var(--text); }
+.gh-agent-info p { margin: 0 0 4px; }
+.gh-agent-info .knopf { min-height: 44px; }
+.gh-liste { border: 1px solid var(--kante); border-radius: 16px; padding: 12px 14px; background: var(--tm-flaeche); }
+dialog.gh-blatt { padding: 0; }
+dialog.gh-blatt .gh-detail { padding: 14px 18px 18px; }
+.gh-blatt-griff { display: none; }
+dialog.gh-blatt { --iw-fokus: #c4b5fd; --tm-ok: #4ade80; --tm-arbeitet: #c4b5fd; --tm-wartet: #a8b0bd; --tm-fehler: #fb7185; }
+body[data-iw-thema="hell"] dialog.gh-blatt { --iw-fokus: #5b3fd6; --tm-ok: #15803d; --tm-arbeitet: #5b3fd6; --tm-wartet: #6b7280; --tm-fehler: #be123c; }
+@media (max-width: 599px) {
+  dialog.gh-blatt { width: 100%; max-width: 100%; height: 90dvh; max-height: 90dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; border-bottom: 0; overflow-y: auto; }
+  .gh-blatt-griff { display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--kante-hell); margin: 8px auto 0; }
+}
+@media (min-width: 600px) {
+  dialog.gh-blatt.seite { margin: 0 0 0 auto; width: 380px; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 20px 0 0 20px; border-right: 0; overflow-y: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh-teamlinie { animation: none; stroke-dasharray: none; }
+  .gh-ziel.aktiv .gh-punkt, .gh-agent-zeile.aktiv .gh-agent-punkt { animation: none; }
+  .gh-punkt { transition: none; }
+}
 
 /* ───────── Weltkugel (web/weltkugel.js): Vollbild-Ebene mit Legende, Zoom, Meldungskarte und Liste ───────── */
 .wk-ebene { --wk-grund: #050913; --wk-text: #f3f5f8; --wk-text-2: #c3cad6; --wk-flaeche: rgba(16, 20, 30, .92); --wk-kante: rgba(255, 255, 255, .16); --wk-fokus: #c4b5fd; --wk-link: #93c5fd;

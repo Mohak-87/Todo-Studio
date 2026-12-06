@@ -151,6 +151,42 @@ function abVerschieben(a, nach, heute) {
   return { api, status: { status: nach, datum: heute } };
 }
 
+/**
+ * Bereich bzw. Projekt einer Aufgabe – Google Tasks kennt dafür kein Feld. Reihenfolge: Feld `projekt` bzw. `bereich`
+ * (falls eine Quelle es liefert), sonst eine Zeile „Projekt: …“ oder „Bereich: …“ in den Notizen. Leer, wenn nichts da ist.
+ */
+const AB_PROJEKT_ZEILE = /^[ \t]*(?:projekt|bereich)[ \t]*:[ \t]*(.+?)[ \t]*$/im;
+function abProjekt(a) {
+  if (!a) return '';
+  const feld = String(a.projekt || a.bereich || '').trim();
+  if (feld) return feld.slice(0, 60);
+  const m = AB_PROJEKT_ZEILE.exec(String(a.notizen || ''));
+  return m ? m[1].slice(0, 60) : '';
+}
+
+/** Notizen mit gesetzter (bzw. bei leerem Wert entfernter) Zeile „Projekt: …“ – der übrige Text bleibt unverändert. */
+function abProjektSetzen(notizen, projekt) {
+  const text = String(notizen || '');
+  const wert = String(projekt || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (AB_PROJEKT_ZEILE.test(text)) {
+    const neu = text.replace(AB_PROJEKT_ZEILE, wert ? 'Projekt: ' + wert : '');
+    return wert ? neu : neu.replace(/^\s*\n/, '').replace(/\n{3,}/g, '\n\n');
+  }
+  if (!wert) return text;
+  return 'Projekt: ' + wert + (text ? '\n' + text : '');
+}
+
+/**
+ * Signale einer Board-Karte – höchstens zwei, in dieser Reihenfolge: „ueberfaellig“ (offen und Fälligkeit vor heute)
+ * und „p1“ (Priorität 1). Priorität 2 und 3 zeigt nur das Detail-Blatt.
+ */
+function abSignale(a, heute) {
+  const s = [];
+  if (a && abUeberfaellig(a, heute)) s.push('ueberfaellig');
+  if (a && Number(a.prio) === 1) s.push('p1');
+  return s;
+}
+
 /** Nächste/vorige Spalte für die Tastatur (Alt + ← / →); null am Rand. */
 function abNachbar(spalte, richtung) {
   const i = AB_SPALTEN_IDS.indexOf(spalte) + (richtung > 0 ? 1 : -1);
@@ -178,7 +214,8 @@ function abAbgleichen(stand, { offenIds = [], erledigtIds = [], heute }) {
 const AufgabenLogik = {
   SPALTEN: AB_SPALTEN, SPALTEN_IDS: AB_SPALTEN_IDS, ERLEDIGT_TAGE: AB_ERLEDIGT_TAGE, ERLEDIGT_AUFHEBEN: AB_ERLEDIGT_AUFHEBEN, PRIO: AB_PRIO,
   statusNormal: abStatusNormal, eintragNormal: abEintragNormal, standMigrieren: abStandMigrieren, tageZwischen: abTageZwischen,
-  ueberfaellig: abUeberfaellig, spalteFuer: abSpalteFuer, board: abBoard, verschieben: abVerschieben, nachbar: abNachbar, abgleichen: abAbgleichen
+  ueberfaellig: abUeberfaellig, spalteFuer: abSpalteFuer, board: abBoard, verschieben: abVerschieben, nachbar: abNachbar, abgleichen: abAbgleichen,
+  projekt: abProjekt, projektSetzen: abProjektSetzen, signale: abSignale
 };
 // ==== KERN ENDE ====
 if (typeof module !== 'undefined' && module.exports) module.exports = AufgabenLogik;
