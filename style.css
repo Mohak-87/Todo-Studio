@@ -1075,17 +1075,18 @@ body[data-iw-thema="hell"] .schublade .reiter, body[data-iw-thema="hell"] .schub
 }
 @media (prefers-reduced-motion: reduce) { .tm-st.st-arbeitet i { animation: none; } }
 
-/* ───────── Agenten-Gehirn auf der Team-Seite (web/gehirn.js, web/gehirnlogik.js, Zuordnung web/gehirnkonfig.js) ─────────
-   Eigene Farben (nur hier): Hälften brain-links (Petrol) / -rechts (Terrakotta) / -mitte (Schiefergrau: MO, Mittelspalt,
-   Mischbereiche), Furchen furche-*, Punkte punkt-* (im hellen Thema dunklere Töne derselben Farbe, damit die Punkte
-   auf der getönten Hälfte ≥ 3:1 erreichen), Leuchten glow-*. Keine Signalfarben des Boards. */
+/* ───────── Agenten-Wolke in Gehirnform (Team-Seite und MO-Startseite: web/wolke.js zeichnet die Wolke, web/gehirn.js
+   die Knöpfe darüber, Anordnung web/gehirnlogik.js, Zuordnung web/gehirnkonfig.js) ─────────
+   Eigene Farben (nur hier): Hälften brain-links (Petrol) / -rechts (Terrakotta) / -mitte (Schiefergrau: MO,
+   Mischbereiche), Haufen-Kerne punkt-* (im hellen Thema dunklere Töne derselben Farbe), Leuchten glow-*. Die Wolke
+   selbst (Gas, Staub, Sterne) färbt web/wolke.js passend dazu. Keine Signalfarben des Boards. */
 .tm, #ghBlatt, .buehne {
   --brain-links: #238c8e; --brain-rechts: #d2693a; --brain-mitte: #7c8596; --brain-linie: #5e6778;
-  --furche-links: #5fc4c6; --furche-rechts: #f0956a; --gh-grund: #0d0f14;
+  --gh-grund: #0d0f14;
   --punkt-links: #238c8e; --punkt-rechts: #d2693a; --punkt-mitte: #8a93a5;
   --glow-links: #6fd3d5; --glow-rechts: #ffa070; --glow-mitte: var(--text); --gh-glow-text: #05060a;
 }
-body[data-iw-thema="hell"] .schublade .tm, body[data-iw-thema="hell"] #ghBlatt { --brain-linie: #5e6778; --furche-links: #17696b; --furche-rechts: #a5461d; --gh-grund: #f6f7fa;
+body[data-iw-thema="hell"] .schublade .tm, body[data-iw-thema="hell"] #ghBlatt { --brain-linie: #5e6778; --gh-grund: #f6f7fa;
   --punkt-links: #1a7375; --punkt-rechts: #b44a1f; --punkt-mitte: #5a6375; --glow-links: #1a7375; --glow-rechts: #b44a1f; --gh-glow-text: #ffffff; }
 /* Kennzahlen: unter 600 px 64 hoch (Zahl 20, Text 12), sonst 72 hoch (Zahl 24). Nicht mehr klebend: über dem
    Gehirn lag die durchsichtige Leiste sonst auf dessen Beschriftung */
@@ -1127,30 +1128,22 @@ body[data-tm-breit][data-ansicht="sitzungen"] #inhalt { display: flex; flex-dire
 .gh-leg.s-links i { background: var(--punkt-links); } .gh-leg.s-rechts i { background: var(--punkt-rechts); } .gh-leg.s-mitte i { background: var(--punkt-mitte); }
 .gh-leg-aktiv i { background: none; outline: 2px solid var(--text-2); outline-offset: 1px; width: 8px; height: 8px; }
 .gh-flaeche { position: relative; margin: 4px auto 0; max-width: 100%; touch-action: manipulation; }
+.gh-flaeche[data-modus="handy"] { max-width: none; }
 .gh-flaeche.zeigt { cursor: pointer; }
-.gh-svg { position: absolute; top: 0; overflow: visible; }
-.gh-linien { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-/* Führungslinien von den Punkten zu den Namen außen (ab Tablet) */
-.gh-fuehrung { fill: none; stroke-width: 1; stroke-opacity: .75; }
-.gh-fuehrung.s-links { stroke: var(--punkt-links); } .gh-fuehrung.s-rechts { stroke: var(--punkt-rechts); } .gh-fuehrung.s-mitte { stroke: var(--punkt-mitte); }
-/* Hälften: getönte Fläche mit kräftigem Umriss; Furchen als geschwungene Linien in einem helleren (dunkel) bzw.
-   dunkleren (hell) Ton derselben Farbe; Mittelspalt als schiefergraue Linie zwischen den Hälften */
-.gh-lappen { stroke-width: 2.5; stroke-linejoin: round; }
-.gh-lappen.s-links { fill: color-mix(in srgb, var(--brain-links) 22%, transparent); stroke: var(--brain-links); }
-.gh-lappen.s-rechts { fill: color-mix(in srgb, var(--brain-rechts) 22%, transparent); stroke: var(--brain-rechts); }
-body[data-iw-thema="hell"] .gh-lappen.s-links { fill: color-mix(in srgb, var(--brain-links) 14%, transparent); }
-body[data-iw-thema="hell"] .gh-lappen.s-rechts { fill: color-mix(in srgb, var(--brain-rechts) 14%, transparent); }
-.gh-furchen { fill: none; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
-.gh-furchen.s-links { stroke: color-mix(in srgb, var(--furche-links) 70%, transparent); }
-.gh-furchen.s-rechts { stroke: color-mix(in srgb, var(--furche-rechts) 70%, transparent); }
-.gh-furchen .haupt { stroke-width: 3; }
-.gh-flaeche[data-modus="handy"] .gh-furchen { stroke-width: 1.6; } .gh-flaeche[data-modus="handy"] .gh-furchen .haupt { stroke-width: 2.25; }
-.gh-spalt { fill: none; stroke: var(--brain-mitte); stroke-width: 2.5; stroke-linecap: round; }
+/* die Wolke: Canvas unter allem, nur Bild (Bedienung über die Knöpfe) */
+.gh-wolke { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; display: block; }
+.gh-svg { position: absolute; top: 0; overflow: visible; z-index: 0; pointer-events: none; }
+.gh-linien { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
+/* Umriss nur als blasse Hilfe – die Form entsteht aus der Wolke */
+.gh-lappen { fill: none; stroke-width: 1; stroke-linejoin: round; stroke-opacity: .2; }
+.gh-lappen.s-links { stroke: var(--glow-links); } .gh-lappen.s-rechts { stroke: var(--glow-rechts); }
+body[data-iw-thema="hell"] .schublade .gh-lappen { stroke-opacity: .28; }
 .gh-teamlinie { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 10 6; animation: gh-fluss 1.4s linear infinite; }
 .gh-teamlinie.s-links { stroke: var(--glow-links); } .gh-teamlinie.s-rechts { stroke: var(--glow-rechts); } .gh-teamlinie.s-mitte { stroke: var(--glow-mitte); }
 @keyframes gh-fluss { to { stroke-dashoffset: -32; } }
-.gh-mo { position: absolute; border-radius: 50%; display: grid; place-items: center; background: var(--brain-mitte); color: #0b0d12; font-weight: 800; font-size: 14px; letter-spacing: .12em;
-  box-shadow: 0 0 0 3px var(--gh-grund), 0 0 0 5px var(--brain-mitte); z-index: 1; pointer-events: none; }
+.gh-mo { position: absolute; border-radius: 50%; display: grid; place-items: center; color: #1b1030; font-weight: 800; font-size: 14px; letter-spacing: .12em;
+  background: radial-gradient(circle at 50% 46%, #ffffff 0 36%, #f1e8ff 56%, #cdbcff 80%, #b9a3fb 100%);
+  box-shadow: 0 0 18px 5px rgba(196, 181, 253, .45), 0 0 46px 10px rgba(124, 77, 255, .28); z-index: 1; pointer-events: none; }
 .gh-mo span { margin-left: .12em; }
 /* Knöpfe: 44-px-Kreis um den Punkt (Fokusring, Bildschirmleser). Zeigerereignisse nimmt die Fläche an und wählt den
    nächsten Punkt (gehirn.js) – die Trefferfläche ist dadurch die ganze Zelle um den Punkt */
@@ -1159,14 +1152,15 @@ body[data-iw-thema="hell"] .gh-lappen.s-rechts { fill: color-mix(in srgb, var(--
 .gh-ziel[data-seite="rechts"], .gh-detail.s-rechts { --gh-farbe: var(--punkt-rechts); --gh-glow: var(--glow-rechts); }
 .gh-ziel[data-seite="mitte"], .gh-ziel[data-misch], .gh-detail.s-mitte { --gh-farbe: var(--punkt-mitte); --gh-glow: var(--glow-mitte); }
 /* Punkt mit 2-px-Rand in der Grundfarbe – hebt ihn von Furchen und Umriss ab */
-.gh-punkt { position: absolute; border-radius: 50%; background: var(--gh-farbe); box-shadow: 0 0 0 2px var(--gh-grund); transition: transform .15s ease; }
+.gh-punkt { position: absolute; border-radius: 50%; background-color: var(--gh-farbe); background-image: radial-gradient(circle, rgba(255, 255, 255, .95) 0 24%, rgba(255, 255, 255, 0) 66%);
+  box-shadow: 0 0 9px 2px color-mix(in srgb, var(--gh-glow) 50%, transparent); transition: transform .15s ease; }
 .gh-ziel.schwebt .gh-punkt { transform: scale(1.2); }
-.gh-name { position: absolute; font-size: 12px; line-height: 14px; color: var(--text); white-space: nowrap; text-align: center;
+/* Namen wie die Haufen-Namen der früheren Wolke: klein, halbfett, gesperrt (ab Tablet in Großbuchstaben), mit Halo */
+.gh-name { position: absolute; font-size: 12px; line-height: 14px; font-weight: 600; letter-spacing: .06em; color: var(--gh-name, #e6e9f2); white-space: nowrap; text-align: center;
   text-shadow: 0 0 3px var(--gh-grund), 0 0 3px var(--gh-grund), 0 0 2px var(--gh-grund), 0 0 1px var(--gh-grund); }
-.gh[data-modus="laptop"] .gh-name { font-size: 13px; line-height: 16px; }
-.gh[data-modus="tablet"] .gh-name { font-size: 13px; line-height: 16px; }
+body[data-iw-thema="hell"] .schublade .gh-name { --gh-name: #1c2230; }
 .gh-ziel.gewaehlt .gh-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.gh-ziel.gewaehlt .gh-punkt { box-shadow: 0 0 0 2px var(--gh-grund), 0 0 0 4px var(--text); }
+.gh-ziel.gewaehlt .gh-punkt { box-shadow: 0 0 0 2px var(--gh-grund), 0 0 0 4px var(--text), 0 0 9px 2px color-mix(in srgb, var(--gh-glow) 50%, transparent); }
 /* Aktiv: 2-px-Ring in Glow-Farbe (erkennbar auch ohne Halo) + weicher Halo 12 px, 40 % */
 .gh-ziel.aktiv .gh-punkt, .gh-agent-zeile.aktiv .gh-agent-punkt {
   outline: 2px solid var(--gh-glow); outline-offset: 2px; box-shadow: 0 0 12px 2px color-mix(in srgb, var(--gh-glow) 40%, transparent); animation: gh-puls 2.4s ease-in-out infinite;
@@ -1221,14 +1215,17 @@ body[data-iw-thema="hell"] dialog.gh-blatt { --iw-fokus: #5b3fd6; --tm-ok: #1580
 .buehne { position: fixed; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--text); --gh-grund: #07080d; }
 body:has(#schublade:not([hidden])) .buehne { visibility: hidden; }
 .gh-buehne { align-items: center; gap: 4px; }
+/* kleine Telefone: die Wolke behält volle Breite und lesbare Namen, die Bühne rollt senkrecht (gehirn.js, data-rollt) */
+.buehne:has(.gh-buehne[data-rollt]) { overflow-y: auto; overscroll-behavior: contain; align-items: flex-start; scrollbar-width: none; }
+.gh-buehne[data-rollt] { padding-bottom: 72px; }
 .gh-buehne .gh-flaeche { margin: 0 auto; }
 .gh-buehne-kopf { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; font-size: 12px; line-height: 18px; color: var(--text-2); text-shadow: 0 0 3px #05060a; }
 .gh-buehne-kopf b { font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--text-2); }
-.buehne .gh-mo { box-shadow: 0 0 0 3px var(--gh-grund), 0 0 0 5px var(--brain-mitte), 0 0 22px rgba(167, 139, 250, .25); transition: box-shadow .2s ease, transform .2s ease; }
-.buehne .gh-mo.hoert { box-shadow: 0 0 0 3px var(--gh-grund), 0 0 0 6px #e5e7eb, 0 0 26px rgba(229, 231, 235, .45); }
-.buehne .gh-mo.spricht { box-shadow: 0 0 0 3px var(--gh-grund), 0 0 0 6px var(--jarvis, #a78bfa), 0 0 30px rgba(167, 139, 250, .6); animation: buehne-spricht 1.6s ease-in-out infinite; }
+.buehne .gh-mo { transition: box-shadow .2s ease, transform .2s ease; }
+.buehne .gh-mo.hoert { box-shadow: 0 0 0 3px rgba(229, 231, 235, .7), 0 0 26px 8px rgba(229, 231, 235, .45), 0 0 46px 10px rgba(124, 77, 255, .3); }
+.buehne .gh-mo.spricht { box-shadow: 0 0 22px 7px rgba(196, 181, 253, .6), 0 0 52px 14px rgba(124, 77, 255, .4); animation: buehne-spricht 1.6s ease-in-out infinite; }
 .buehne .gh-mo.impuls { transform: scale(1.08); }
-@keyframes buehne-spricht { 50% { box-shadow: 0 0 0 3px var(--gh-grund), 0 0 0 8px var(--jarvis, #a78bfa), 0 0 40px rgba(167, 139, 250, .75); } }
+@keyframes buehne-spricht { 50% { box-shadow: 0 0 28px 10px rgba(196, 181, 253, .75), 0 0 64px 18px rgba(124, 77, 255, .5); } }
 .buehne-hinweis { display: grid; justify-items: center; gap: 14px; text-align: center; color: var(--text-2); font-size: 14px; }
 .buehne-hinweis p { margin: 0; max-width: 30ch; }
 .buehne-mo { position: static; width: 64px; height: 64px; }

@@ -1,15 +1,17 @@
-/* Todo Studio – Agenten-Gehirn auf der MO-Startseite (Bühne, web/buehne.js – ersetzt die frühere 3D-Agenten-Wolke) und
-   auf der Team-Seite. SVG ohne Bibliothek: ein Gehirn in
-   der Draufsicht (Stirn oben, viewBox 0 0 1000 1230, immer unverzerrt) mit zwei Hälften, Mittelspalt und Windungen.
-   Linke Hälfte Petrol = Rechnen/Logik/Struktur, rechte Hälfte Terrakotta = Kreatives/Gestalten, schiefergrau = MO im
-   Mittelspalt, Mischbereiche (nah an MO) und noch nicht Zugeordnetes. Form + Anordnung: web/gehirnlogik.js · Zuordnung:
+/* Todo Studio – die Agenten-Wolke in Gehirnform auf der MO-Startseite (Bühne, web/buehne.js) und auf der Team-Seite.
+   Die Wolke selbst (Gas, Staubbahnen, Sternenstaub, Sternhaufen, Synapsen, MO-Kern) zeichnet web/wolke.js auf ein
+   Canvas; ihre Dichte bildet die Draufsicht eines Gehirns (Stirn oben, viewBox 0 0 1000 1230, immer unverzerrt).
+   Darüber liegt hier nur, was bedienbar sein muss: ein blasser Umriss als Hilfe, MO im Mittelspalt, je Bereich ein
+   Knopf mit Haufen-Kern und Namen IN der Wolke (wie früher), Ring und Zähler aktiver Bereiche, Teamlinien über MO.
+   Linke Hälfte Petrol = Rechnen/Logik/Struktur, rechte Hälfte Terrakotta = Kreatives/Gestalten, schiefergrau = MO,
+   Mischbereiche (nah an MO) und noch nicht Zugeordnetes. Anordnung: web/gehirnlogik.js · Zuordnung:
    web/gehirnkonfig.js · Einbau: jarvis.js (Team-Übersicht), buehne.js (MO-Startseite). Die Fläche trägt data-ort
    („team“ bzw. „buehne“); auf der Bühne öffnet ein Bereich immer das Blatt mit seiner Agentenliste.
-   Jeder Bereich = Punkt mit Namen in seiner Hälfte (Handy: ganz kurze Namen, Gehirn in voller Breite). Trefferfläche
-   = Zelle um den Punkt (enthält immer einen 44-px-Kreis), per Tab + Enter erreichbar (Knopf mit aria-label).
-   Handy: Antippen → Blatt mit Agentenliste · Tablet: Liste darunter · ab 1024 px: Hover/Fokus → Kurzinfo, Klick →
-   Seitenpanel (ab 1280 px neben dem Gehirn 420 px, sonst Seitenblatt 380 px).
-   Aktiv = 2-px-Ring in Glow-Farbe + weicher Halo; Teams über beide Hälften → Linien über MO in Glow-Farbe. */
+   Trefferfläche = Zelle um den Haufen (enthält immer einen 44-px-Kreis), per Tab + Enter erreichbar (Knopf mit
+   aria-label). Handy: Wolke in voller Bildschirmbreite, ganz kurze Namen; Antippen → Blatt mit Agentenliste ·
+   Tablet: Liste darunter · ab 1024 px: Hover/Fokus → Kurzinfo, Klick → Seitenpanel (ab 1280 px neben der Wolke
+   420 px, sonst Seitenblatt 380 px). Aktiv = 2-px-Ring in Glow-Farbe + weicher Halo + Synapse vom Kern;
+   Teams über beide Hälften → Linien über MO in Glow-Farbe. */
 'use strict';
 
 const Gehirn = (() => {
@@ -48,17 +50,19 @@ const Gehirn = (() => {
     const inhalt = document.getElementById('inhalt');
     const iw = Math.max(240, (inhalt ? inhalt.clientWidth : innerWidth) - 32);
     const modus = G.modusFuer(innerWidth);
+    // Handy: die Wolke reicht über den Innenabstand hinaus bis an beide Ränder der Schublade
+    const voll = inhalt ? inhalt.clientWidth : innerWidth;
     const panel = innerWidth >= 1280 ? 420 : 380;
     const breit = modus === 'laptop' && innerWidth >= 1280 && iw - panel - 16 >= 560;
     const spalte = breit ? iw - panel - 16 : iw;
-    const breite = spalte;
+    const breite = modus === 'handy' ? voll : spalte;
     // Tablet/Laptop: so hoch, dass das ganze Gehirn ohne Scrollen sichtbar ist (Kopfzeile abgezogen); Handy: volle Breite
     // Erst geschätzt; nach dem Zeichnen misst passtPruefen() nach und zeichnet bei Abweichung einmal neu
     const schluessel = `${innerWidth}x${innerHeight}|${inhalt ? inhalt.clientWidth + 'x' + inhalt.clientHeight : ''}`;
     const kopf = modus === 'laptop' ? 52 : 92;
     const frei = korrektur.schluessel === schluessel ? korrektur.hoehe : (inhalt ? inhalt.clientHeight : innerHeight) - kopf;
     const hoehe = modus === 'handy' ? undefined : Math.max(360, frei);
-    return { modus, breit, panel, spalte, breite, hoehe, vw: innerWidth, schluessel };
+    return { modus, breit, panel, spalte, breite, hoehe, vw: innerWidth, schluessel, rand: modus === 'handy' && inhalt ? parseFloat(getComputedStyle(inhalt).paddingLeft) || 0 : 0 };
   }
   let korrektur = { schluessel: '', hoehe: 0 };
   /** Passt das Gehirn (Tablet/Laptop) ganz in die sichtbare Höhe seiner Spalte? Sonst einmal mit gemessener Höhe neu. */
@@ -78,23 +82,17 @@ const Gehirn = (() => {
   let zeichner = null;
   function mass(text, px) {
     if (!zeichner) zeichner = document.createElement('canvas').getContext('2d');
-    zeichner.font = `${px}px ${getComputedStyle(document.body).fontFamily}`;
+    zeichner.font = `600 ${px}px ${getComputedStyle(document.body).fontFamily}`;
     return zeichner.measureText(text).width;
   }
 
   function bereich(id) { return z.daten && z.daten.bereiche.find((b) => b.id === id); }
 
-  // ---------- Gehirn (Draufsicht, Stirn oben) ----------
-  function svgHtml(a, teams, ort) {
+  // ---------- Hilfslinien über der Wolke: blasser Umriss (nur Hilfe) und Teams über beide Hälften ----------
+  function svgHtml(a, teams) {
     const P = G.svgPfade();
     const r1 = (v) => Math.round(v * 10) / 10;
-    // Linien in px der Fläche: Führungslinien (Punkt → Name außen) und Teams über beide Hälften (Punkt → MO)
     const linien = [];
-    for (const k of a.knoten) {
-      if (!k.linie) continue;
-      const b = bereich(k.id);
-      linien.push(`<path class="gh-fuehrung s-${b.misch ? 'mitte' : b.seite}" d="M${r1(k.linie.x1)} ${r1(k.linie.y1)} L${r1(k.linie.x2)} ${r1(k.linie.y2)}"/>`);
-    }
     for (const t of teams.filter((x) => x.ueberBeide)) {
       for (const id of t.bereiche) {
         const k = a.knoten.find((x) => x.id === id);
@@ -103,22 +101,25 @@ const Gehirn = (() => {
         linien.push(`<path class="gh-teamlinie s-${b.seite}" data-team="${esc(t.id)}" d="M${r1(k.px)} ${r1(k.py)} L${r1(a.mo.x)} ${r1(a.mo.y)}"/>`);
       }
     }
-    const furchen = (sd) => `<g class="gh-furchen s-${sd}" clip-path="url(#ghRand-${ort}-${sd})">${P.furchen[sd].map((d, i) => `<path${i < P.haupt ? ' class="haupt"' : ''} d="${d}" vector-effect="non-scaling-stroke"/>`).join('')}</g>`;
     return `<svg class="gh-svg" viewBox="0 0 ${G.VB.b} ${G.VB.h}" style="left:${a.gehirn.x}px;width:${a.gehirn.b}px;height:${a.gehirn.h}px" aria-hidden="true" focusable="false">
-      <defs><clipPath id="ghRand-${ort}-links"><path d="${P.links}"/></clipPath><clipPath id="ghRand-${ort}-rechts"><path d="${P.rechts}"/></clipPath></defs>
       <path class="gh-lappen s-links" d="${P.links}" vector-effect="non-scaling-stroke"/>
       <path class="gh-lappen s-rechts" d="${P.rechts}" vector-effect="non-scaling-stroke"/>
-      ${furchen('links')}${furchen('rechts')}
-      <path class="gh-spalt" d="${P.spalt}" vector-effect="non-scaling-stroke"/>
     </svg>
     <svg class="gh-linien" viewBox="0 0 ${a.breite} ${a.hoehe}" aria-hidden="true" focusable="false">${linien.join('')}</svg>`;
+  }
+
+  /** Zähler am Ring – auf der Seite, auf der der Name NICHT steht (er verdeckt ihn nie) */
+  function zahlLage(k, t, d) {
+    const oben = k.art !== 'oben' && !(k.art !== 'unten' && k.name.t < k.py - 4);
+    const rechts = k.art !== 'rechts';
+    return `${rechts ? `left:${t / 2 + d / 2 - 6}px` : `right:${t / 2 + d / 2 - 6}px`};top:${oben ? t / 2 - d / 2 - 14 : t / 2 + d / 2 - 6}px`;
   }
 
   function zielHtml(a, k, ort) {
     const b = bereich(k.id);
     const m = a.masse;
     const t = m.tap;
-    const name = `left:${Math.round(k.name.l - k.kasten.l)}px;top:${Math.round(k.name.t - k.kasten.t)}px;width:${Math.ceil(k.name.r - k.name.l)}px;text-align:${k.art === 'aussen-links' || k.art === 'links' ? 'right' : k.art === 'aussen-rechts' || k.art === 'rechts' ? 'left' : 'center'}`;
+    const name = `left:${Math.round(k.name.l - k.kasten.l)}px;top:${Math.round(k.name.t - k.kasten.t)}px;width:${Math.ceil(k.name.r - k.name.l)}px;text-align:${k.art === 'links' ? 'right' : k.art === 'rechts' ? 'left' : 'center'}`;
     const aktiv = b.aktiv > 0;
     const offen = z.auswahl === b.id;
     const status = aktiv ? `${b.aktiv} ${b.aktiv === 1 ? 'Agent arbeitet' : 'Agenten arbeiten'} gerade` : 'ruhig';
@@ -128,8 +129,8 @@ const Gehirn = (() => {
         aria-label="${esc(label)}" ${a.modus === 'tablet' && ort === 'team' ? `aria-expanded="${offen}" aria-controls="ghListe"` : 'aria-haspopup="dialog"'}
         style="left:${Math.round(k.kasten.l)}px;top:${Math.round(k.kasten.t)}px;width:${t}px;height:${t}px">
       <span class="gh-punkt" style="left:${(t - m.d) / 2}px;top:${(t - m.d) / 2}px;width:${m.d}px;height:${m.d}px"></span>
-      ${aktiv ? `<span class="gh-zahl" style="left:${t / 2 + m.d / 2 - 6}px;top:${t / 2 - m.d / 2 - 14}px" aria-hidden="true">${b.aktiv}</span>` : ''}
-      <span class="gh-name" style="${name}">${esc(a.modus === 'handy' ? b.handy : b.kurz.replace(/\u00ad/g, ''))}</span>${tip}
+      ${aktiv ? `<span class="gh-zahl" style="${zahlLage(k, t, m.d)}" aria-hidden="true">${b.aktiv}</span>` : ''}
+      <span class="gh-name" style="${name}">${esc(k.text)}</span>${tip}
     </button>`;
   }
 
@@ -195,26 +196,29 @@ const Gehirn = (() => {
     const ueberBeide = z.daten.teams.filter((t) => t.ueberBeide).length;
     const zusammen = `${z.daten.bereiche.length} Bereiche · ${aktiv ? `${aktiv} aktiv` : 'gerade alle ruhig'}${ueberBeide ? ` · ${ueberBeide} ${ueberBeide === 1 ? 'Team arbeitet' : 'Teams arbeiten'} über beide Hälften` : ''}`;
     const gehirn = `<div class="gh" role="region" data-modus="${geo.modus}" aria-labelledby="ghTitel">
-      <div class="gh-zeile"><header class="gh-kopf"><h3 id="ghTitel">Agenten-Gehirn</h3><p class="gh-zusammen" aria-live="polite">${esc(zusammen)}</p></header>
+      <div class="gh-zeile"><header class="gh-kopf"><h3 id="ghTitel">Agenten-Wolke</h3><p class="gh-zusammen" aria-live="polite">${esc(zusammen)}</p></header>
       <p class="gh-legende"><span class="gh-leg s-links"><i aria-hidden="true"></i>Links: Rechnen, Logik, Struktur</span><span class="gh-leg s-rechts"><i aria-hidden="true"></i>Rechts: Kreatives, Gestalten</span><span class="gh-leg s-mitte"><i aria-hidden="true"></i>Mitte: MO und Mischbereiche</span><span class="gh-leg gh-leg-aktiv"><i aria-hidden="true"></i>Ring: arbeitet gerade</span></p></div>
-      ${flaecheHtml(a, 'team', aktiv)}
+      ${flaecheHtml(a, 'team', aktiv, geo.rand)}
     </div>`;
     blattAuffrischen();
     requestAnimationFrame(passtPruefen);
     return { gehirn, detail: z.auswahl && !blattModus(geo) ? detailHtml(true) : '', geo, anordnung: a };
   }
 
-  function flaecheHtml(a, ort, aktiv) {
-    return `<div class="gh-flaeche" data-ort="${ort}" data-modus="${a.modus}" style="width:${a.breite}px;height:${a.hoehe}px">
-        ${svgHtml(a, z.daten.teams, ort)}
-        <div class="gh-mo${aktiv ? ' aktiv' : ''}"${ort === 'buehne' ? ' id="moKern"' : ''} role="img" aria-label="MO in der Mitte – verteilt die Aufträge" style="left:${a.mo.x - a.mo.d / 2}px;top:${a.mo.y - a.mo.d / 2}px;width:${a.mo.d}px;height:${a.mo.d}px"><span>MO</span></div>
+  function flaecheHtml(a, ort, aktiv, rand = 0) {
+    const hell = ort === 'team' && document.body.dataset.iwThema === 'hell';
+    if (window.Wolke) Wolke.setze(ort, { a, bereiche: z.daten.bereiche, teams: z.daten.teams, hell });
+    return `<div class="gh-flaeche" data-ort="${ort}" data-modus="${a.modus}" data-namen="${a.namen}" style="width:${a.breite}px;height:${a.hoehe}px${rand ? `;margin-left:${-rand}px;margin-right:${-rand}px` : ''}">
+        <canvas class="gh-wolke" data-ort="${ort}" aria-hidden="true" style="width:${a.breite}px;height:${a.hoehe}px"></canvas>
+        ${svgHtml(a, z.daten.teams)}
+        <div class="gh-mo${aktiv ? ' aktiv' : ''}"${ort === 'buehne' ? ' id="moKern"' : ''} role="img" aria-label="MO, der Kern der Wolke – verteilt die Aufträge" style="left:${a.mo.x - a.mo.d / 2}px;top:${a.mo.y - a.mo.d / 2}px;width:${a.mo.d}px;height:${a.mo.d}px"><span>MO</span></div>
         ${a.knoten.map((k) => zielHtml(a, k, ort)).join('')}
       </div>`;
   }
 
   /**
-   * Gehirn für die MO-Startseite (web/buehne.js): nur Kopfzeile und Fläche, so groß wie der freie Platz
-   * (breite × hoehe px) es erlaubt – immer ganz sichtbar und unverzerrt. Handy: Namen im Gehirn; sonst außen.
+   * Wolke für die MO-Startseite (web/buehne.js): nur Kopfzeile und Fläche, so groß wie der freie Platz
+   * (breite × hoehe px) es erlaubt – immer ganz sichtbar und unverzerrt, Namen in der Wolke.
    */
   function buehnenHtml(zustand, katalog, { breite, hoehe }) {
     z.daten = G.aufbereiten(katalog, zustand, K);
@@ -222,15 +226,22 @@ const Gehirn = (() => {
     const modus = breite < 600 ? 'handy' : innerWidth < 1024 ? 'tablet' : 'laptop';
     const kopf = 26;
     const h = Math.max(200, hoehe - kopf);
-    // Handy: Gehirn so breit, dass es auch in der Höhe ganz passt (Breite · 1,23 ≤ Höhe)
+    // Handy: Wolke so breit, dass sie auch in der Höhe ganz passt (Breite · 1,23 ≤ Höhe). Reicht die Höhe dafür nicht
+    // (kleine Telefone, viele Bereiche: Haufen < 44 px oder Namen stoßen an), volle Breite – die Bühne rollt dann senkrecht
     const opt = modus === 'handy' ? { modus, breite: Math.floor(Math.min(breite, h / G.VERH)) } : { modus, breite: Math.floor(breite), hoehe: Math.floor(h), maxBreite: Math.floor(breite) };
-    const a = buehne.anordnung = anordnenGemerkt(z.daten.bereiche, opt);
-    buehne.geo = { modus, breite, hoehe };
+    let a = anordnenGemerkt(z.daten.bereiche, opt);
+    let rollt = false;
+    if (modus === 'handy' && opt.breite < Math.floor(breite) && (a.minAbstand < a.masse.tap || a.namenKonflikte)) {
+      a = anordnenGemerkt(z.daten.bereiche, { modus, breite: Math.floor(breite) });
+      rollt = a.hoehe > h;
+    }
+    buehne.anordnung = a;
+    buehne.geo = { modus, breite, hoehe, rollt };
     const aktiv = z.daten.bereiche.filter((b) => b.aktiv).length;
     const zusammen = `${z.daten.bereiche.length} Bereiche · ${aktiv ? `${aktiv} aktiv` : 'gerade alle ruhig'}`;
     blattAuffrischen();
-    return `<div class="gh gh-buehne" role="region" data-modus="${modus}" aria-labelledby="ghBuehneTitel">
-      <p class="gh-buehne-kopf"><b id="ghBuehneTitel">Agenten-Gehirn</b><span>${esc(zusammen)}</span></p>
+    return `<div class="gh gh-buehne" role="region" data-modus="${modus}"${rollt ? ' data-rollt="1"' : ''} aria-labelledby="ghBuehneTitel">
+      <p class="gh-buehne-kopf"><b id="ghBuehneTitel">Agenten-Wolke</b><span>${esc(zusammen)}</span></p>
       ${flaecheHtml(a, 'buehne', aktiv)}
     </div>`;
   }

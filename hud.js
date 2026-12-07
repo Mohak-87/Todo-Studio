@@ -1,4 +1,4 @@
-/* Todo Studio – Seitenanzeigen um das Agenten-Gehirn der MO-Startseite (wie ein Jarvis-HUD).
+/* Todo Studio – Seitenanzeigen um die Agenten-Wolke der MO-Startseite (wie ein Jarvis-HUD).
    Links: Lage (mit Kugel-Symbol für die Weltkugel). Rechts: Team und System. Handy: eine kompakte Leiste unter dem Kopf.
    „Heute“ und „Eingang“ stehen nicht mehr auf der MO-Seite – Aufgaben, Termine und Mails sind über das Dock erreichbar.
    Liest nur, was Studio (Google) und Jarvis (Zentrale) ohnehin geladen haben. */
@@ -141,7 +141,7 @@
     sichtbar = !sichtbar;
     try { localStorage.setItem(AN, sichtbar ? 'an' : 'aus'); } catch (e) { /* egal */ }
     zeichnen();
-    window.dispatchEvent(new Event('studio-layout')); // Agenten-Gehirn (buehne.js) neu einpassen
+    window.dispatchEvent(new Event('studio-layout')); // Agenten-Wolke (buehne.js) neu einpassen
   });
 
   document.addEventListener('studio:daten', zeichnen);

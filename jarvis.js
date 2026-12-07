@@ -437,7 +437,7 @@ const Jarvis = (() => {
     if (Studio.z.ansicht === 'sitzungen' && arbeit.reiter !== 'bibliothek' && arbeit.reiter !== 'agenten') Studio.zeichnen();
   }
 
-  /** Agenten-Gehirn auf der MO-Startseite (web/buehne.js) – ersetzt die frühere 3D-Agenten-Wolke */
+  /** Agenten-Wolke in Gehirnform auf der MO-Startseite (web/buehne.js, gezeichnet von web/wolke.js) */
   function buehneAktualisieren() {
     katalogLaden();
     if (window.Buehne) Buehne.zeichnen();
@@ -555,7 +555,7 @@ const Jarvis = (() => {
     rest += fertigBlock('auftraege', 'Fertige Aufträge der letzten 3 Tage', fertig, (a) => tmAuftragHtml(a, true));
     rest += fertigBlock('sitzungen', 'Beendete Sitzungen der letzten 3 Tage', fertigS, tmSitzungHtml);
     rest += `<p class="leise tm-ordner">Freigeschaltete Ordner für Claude-Sitzungen: ${z.ordner.length ? z.ordner.map(esc).join(', ') : 'keine'}</p>`;
-    // Agenten-Gehirn (web/gehirn.js) – dasselbe Gehirn wie auf der MO-Startseite, hier mit Panel bzw. Liste
+    // Agenten-Wolke in Gehirnform (web/gehirn.js + web/wolke.js) – dieselbe Wolke wie auf der MO-Startseite, hier mit Panel bzw. Liste
     if (!j.katalog) katalogLaden();
     const g = window.Gehirn ? Gehirn.html(z, j.katalog) : null;
     tmBreit = !!(g && g.geo.breit);
@@ -566,7 +566,7 @@ const Jarvis = (() => {
       return `<div class="tm tm-breit" style="--tm-panel:${g.geo.panel}px"><div class="tm-haupt">
         <div class="tm-spalte-gehirn">${g.gehirn}</div>
         <aside class="tm-panel" aria-label="Kennzahlen, Agenten des gewählten Bereichs, Freigaben und Aufträge">
-          ${kopf}<div class="gh-panel-detail" role="region" aria-label="Gewählter Bereich" aria-live="polite">${g.detail || '<p class="gh-hinweis">Bereich im Gehirn antippen oder mit Tab + Enter wählen – seine Agenten erscheinen hier.</p>'}</div>
+          ${kopf}<div class="gh-panel-detail" role="region" aria-label="Gewählter Bereich" aria-live="polite">${g.detail || '<p class="gh-hinweis">Bereich in der Wolke antippen oder mit Tab + Enter wählen – seine Agenten erscheinen hier.</p>'}</div>
           ${freigaben}${rest}</aside></div></div>`;
     }
     // Wartet eine Freigabe, steht sie vor dem Gehirn (dringend) – sonst kommt das Gehirn direkt unter die Kennzahlen
@@ -615,7 +615,7 @@ const Jarvis = (() => {
         <span class="titel"><b>${esc(a.name)}</b>${a.leitung ? ' <span class="chip">Leitung</span>' : ''}${a.rechte === 'web' ? ' <span class="chip">Websuche</span>' : ''}${a.eigen ? ' <span class="chip">eigen</span>' : ''}${aktiv[a.id] ? ` <span class="chip gruen">${esc(aktiv[a.id])}</span>` : ''}</span>
         <span class="leise">${esc(a.aufgabe)} → ${esc(a.liefert)}</span>
         ${(a.unter || []).length ? `<span class="unter-liste">${a.unter.filter((u) => !s || passt(u) || passt(a)).map((u) => `<button class="unter-agent" data-j="unter-zeigen" data-id="${esc(u.id)}" title="${esc(u.aufgabe)}">${esc(u.name)}${aktiv[u.id] ? ' ●' : ''}</button>`).join('')}</span>` : ''}
-        <span class="zeile-knoepfe"><button class="knopf klein" data-j="agent-beauftragen" data-id="${esc(a.id)}">Beauftragen …</button><button class="knopf klein" data-j="agent-zeigen" data-id="${esc(a.id)}">Im Gehirn zeigen</button></span>
+        <span class="zeile-knoepfe"><button class="knopf klein" data-j="agent-beauftragen" data-id="${esc(a.id)}">Beauftragen …</button><button class="knopf klein" data-j="agent-zeigen" data-id="${esc(a.id)}">In der Wolke zeigen</button></span>
       </li>`).join('') + '</ul>';
       h += '</div>';
     }
@@ -921,7 +921,7 @@ const Jarvis = (() => {
     }
     if (was === 'unter-zeigen') { const a = agentZuKarte(id); if (a) { const r = el.getBoundingClientRect(); agentKarte(a, r.left, r.top); } }
     if (was === 'agent-zeigen') {
-      // Im Gehirn zeigen: Übersicht öffnen, Bereich wählen, Agent aufgeklappt
+      // In der Wolke zeigen: Übersicht öffnen, Bereich wählen, Agent aufgeklappt
       arbeit.reiter = 'auftraege';
       if (window.Gehirn) Gehirn.zeigen(id, j.katalog);
       Studio.zeichnen();

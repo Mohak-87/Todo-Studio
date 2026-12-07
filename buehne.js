@@ -1,6 +1,6 @@
-/* Todo Studio – Bühne der MO-Startseite: das Agenten-Gehirn (web/gehirn.js) im freien Platz zwischen Kopf,
-   Seitenanzeigen, Chat und Eingabe. Ersetzt die frühere 3D-Agenten-Wolke (wolke.js, Three.js) – es gibt keinen
-   Rückfall auf sie. MO sitzt im Mittelspalt und zeigt, ob er spricht oder zuhört.
+/* Todo Studio – Bühne der MO-Startseite: die Agenten-Wolke in Gehirnform (Knöpfe web/gehirn.js, Wolke web/wolke.js)
+   im freien Platz zwischen Kopf, Seitenanzeigen, Chat und Eingabe – am Handy in voller Bildschirmbreite. MO ist der
+   helle Kern im Mittelspalt und zeigt, ob er spricht (Ringe) oder zuhört (hellerer Halo).
    Daten: Jarvis.katalog (ohne Zentrale der mitgelieferte Katalog) und Jarvis.zustand. Gezeichnet wird nur, wenn sich
    das Ergebnis ändert (Fokus und Hover bleiben erhalten); die Anordnung merkt sich gehirn.js.
    Schlägt das Zeichnen fehl, steht dort ein Hinweis mit MO – und der Fehler in der Konsole. */
@@ -27,14 +27,14 @@ const Buehne = (() => {
     const eingabe = sichtbar(document.getElementById('eingabeDock'));
     let oben = Math.max(kopf ? kopf.bottom : 0, leiste ? leiste.bottom : 0, banner ? banner.bottom : 0) + 10;
     let unten = (eingabe ? eingabe.top : H - 120) - 10;
-    let links = 8, rechts = W - 8;
+    let links = W > 860 ? 8 : 0, rechts = W > 860 ? W - 8 : W;
     if (W > 860) {
       const hl = sichtbar(document.getElementById('hudLinks')), hr = sichtbar(document.getElementById('hudRechts'));
       const chat = document.body.classList.contains('chat-offen') ? sichtbar(document.getElementById('chat')) : null;
       if (hl) links = Math.max(links, hl.right + 16);
       if (hr) rechts = Math.min(rechts, hr.left - 16);
       if (chat) rechts = Math.min(rechts, chat.left - 16);
-      // Seitenanzeigen nehmen nur einen Teil der Höhe ein: ist neben ihnen zu wenig Platz, das Gehirn mittig darüber
+      // Seitenanzeigen nehmen nur einen Teil der Höhe ein: ist neben ihnen zu wenig Platz, die Wolke mittig darüber
       if (rechts - links < 420) { links = 8; rechts = (chat ? chat.left - 16 : W - 8); }
     }
     return { links: Math.round(links), oben: Math.round(oben), breite: Math.max(200, Math.round(rechts - links)), hoehe: Math.max(220, Math.round(unten - oben)) };
@@ -53,9 +53,9 @@ const Buehne = (() => {
       fehler = '';
     } catch (err) {
       // Kein Rückfall auf die alte Wolke: MO bleibt sichtbar, der Fehler steht in der Konsole
-      if (String(err) !== fehler) console.error('Agenten-Gehirn konnte nicht gezeichnet werden:', err);
+      if (String(err) !== fehler) console.error('Agenten-Wolke konnte nicht gezeichnet werden:', err);
       fehler = String(err);
-      html = `<div class="buehne-hinweis"><div class="gh-mo buehne-mo" id="moKern" role="img" aria-label="MO"><span>MO</span></div><p>Agenten-Gehirn konnte nicht gezeichnet werden – bitte neu laden.</p></div>`;
+      html = `<div class="buehne-hinweis"><div class="gh-mo buehne-mo" id="moKern" role="img" aria-label="MO"><span>MO</span></div><p>Agenten-Wolke konnte nicht gezeichnet werden – bitte neu laden.</p></div>`;
     }
     if (html === zuletzt) return;
     zuletzt = html;

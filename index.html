@@ -16,7 +16,7 @@
 </head>
 <body>
   <div class="weltraum" aria-hidden="true"></div>
-  <!-- MO-Startseite: das Agenten-Gehirn (web/buehne.js + web/gehirn.js) im freien Platz zwischen Kopf, Seitenanzeigen und Eingabe -->
+  <!-- MO-Startseite: die Agenten-Wolke in Gehirnform (web/buehne.js + web/gehirn.js + web/wolke.js) im freien Platz zwischen Kopf, Seitenanzeigen und Eingabe -->
   <div class="buehne" id="buehne"></div>
 
   <header class="kopf glas">
@@ -36,7 +36,7 @@
 
   <div class="banner" id="banner" hidden></div>
 
-  <!-- Seitenanzeigen um das Agenten-Gehirn (Laptop: links/rechts, Handy: Leiste unter dem Kopf) -->
+  <!-- Seitenanzeigen um die Agenten-Wolke (Laptop: links/rechts, Handy: Leiste unter dem Kopf) -->
   <aside class="hud hud-links" id="hudLinks" aria-label="Lage"></aside>
   <aside class="hud hud-rechts" id="hudRechts" aria-label="Team und System"></aside>
   <nav class="hud-leiste" id="hudLeiste" aria-label="Kurzüberblick"></nav>
@@ -89,7 +89,7 @@
     </form>
   </div>
 
-  <!-- Handy: der Chat ist eingeklappt, damit das Agenten-Gehirn Platz hat; dieser Knopf klappt ihn auf -->
+  <!-- Handy: der Chat ist eingeklappt, damit die Agenten-Wolke Platz hat; dieser Knopf klappt ihn auf -->
   <button type="button" class="chat-knopf glas" id="chatKnopf" aria-controls="chat" aria-expanded="false" aria-label="Chat mit MO öffnen"><span>✦</span><em class="zaehler" id="chatZaehler" hidden></em></button>
 
   <nav class="dock glas" id="dock" aria-label="Bereiche">
@@ -136,6 +136,7 @@
   <script src="teamlogik.js"></script>
   <script src="gehirnkonfig.js"></script>
   <script src="gehirnlogik.js"></script>
+  <script src="wolke.js"></script>
   <script src="gehirn.js"></script>
   <script src="jarvis.js"></script>
   <script src="dateien.js"></script>

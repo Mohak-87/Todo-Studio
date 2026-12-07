@@ -1,11 +1,13 @@
-/* Todo Studio – Agenten-Gehirn auf der Team-Seite: reine Logik ohne DOM (im Browser window.GehirnLogik, in Node per
-   require – tests/gehirn.test.mjs).
+/* Todo Studio – Agenten-Wolke in Gehirnform (MO-Startseite und Team-Seite): reine Logik ohne DOM (im Browser
+   window.GehirnLogik, in Node per require – tests/gehirn.test.mjs). Gezeichnet wird die Wolke von web/wolke.js,
+   die Knöpfe und Namen setzt web/gehirn.js.
    - FORM:          Gehirn in der Draufsicht (Stirn oben, viewBox 0 0 1000 1230): Umriss je Hälfte, Furchen, Mittelspalt
    - seite():       Hälfte eines Bereichs laut Konfiguration (web/gehirnkonfig.js); Unbekanntes → Mitte
    - aufbereiten(): Bereiche mit Agenten und Status, aktive Bereiche (Zähler), Teams laufender Aufträge über beide Hälften
-   - anordnen():    Plätze der Bereiche INNERHALB ihrer Hirnhälfte – gleichmäßig über die Fläche verteilt (Lloyd-
-                    Verfahren), Mischbereiche am nächsten an MO, ohne Überschneidung, Tippflächen ≥ 44 px. Das Gehirn
-                    wird immer unverzerrt skaliert (gleicher Maßstab in x und y). */
+   - anordnen():    Plätze der Bereiche (Sternhaufen der Wolke) INNERHALB ihrer Hirnhälfte – gleichmäßig über die Fläche
+                    verteilt (Lloyd-Verfahren), Mischbereiche am nächsten an MO, Namen IN der Wolke am Haufen, ohne
+                    Überschneidung, Tippflächen ≥ 44 px. Immer unverzerrt (gleicher Maßstab in x und y).
+   - wolkenPunkte(): reproduzierbare Gas-, Staub- und Sternpunkte, deren Dichte die Gehirn-Silhouette bildet. */
 'use strict';
 (function () {
   // viewBox und MO im Mittelspalt (Mitte der Länge); VERH = Höhe : Breite des Gehirns
@@ -15,13 +17,14 @@
   const STATUS = { geplant: 'wartet', wartet: 'wartet', fertig: 'fertig', bestanden: 'fertig', fehler: 'fehler', abgebrochen: 'fehler', gestoppt: 'fehler' };
   const STATUS_TEXT = { arbeitet: 'arbeitet', wartet: 'wartet', fertig: 'fertig', fehler: 'Fehler', bereit: 'bereit' };
   const LAUFEND = ['geplant', 'laeuft', 'prueft'];
-  // Maße je Gerät (px): sichtbarer Punkt, Tippfläche (quadratisch, unsichtbar größer als der Punkt), Schrift, Abstand
-  // der Tippflächen untereinander. Handy: Beschriftung unter dem Punkt (kurze Namen), sonst neben dem Punkt.
+  // Maße je Gerät (px): sichtbarer Haufen-Kern, Tippfläche (quadratisch, unsichtbar größer als der Kern), Schrift und
+  // Zeilenhöhe der Namen. Namen wie in der früheren Wolke: Großbuchstaben, leicht gesperrt (SPERRUNG · Schriftgröße).
   const MASSE = {
     handy: { d: 14, tap: 44, schrift: 12, zeile: 14 },
-    tablet: { d: 18, tap: 44, schrift: 13, zeile: 16 },
-    laptop: { d: 16, tap: 44, schrift: 13, zeile: 16 }
+    tablet: { d: 18, tap: 44, schrift: 12, zeile: 14 },
+    laptop: { d: 16, tap: 44, schrift: 12, zeile: 14 }
   };
+  const SPERRUNG = 0.06;
 
   // ---------- Form des Gehirns ----------
   // Eine Hälfte in Koordinaten u (0 = Mittelspalt … 1 = äußerster Rand) und v (0 = Stirn … 1 = Hinterkopf).
@@ -281,15 +284,33 @@
 
   /** Lloyd-Verfahren: n gleichmäßig verteilte Punkte in einer Hälfte (viewBox), reproduzierbar.
       rand: Mindestabstand zum Umriss · moFrei: freier Radius um MO · spaltFrei: Mindestabstand zur Mittellinie */
+  const zielGemerkt = new Map();
   function zielpunkte(sd, n, rand, moFrei, spaltFrei, minD = 0) {
     if (!n) return [];
+    const schluessel = [sd, n, rand, moFrei, spaltFrei, minD].map((v) => typeof v === 'number' ? v.toFixed(3) : v).join('|');
+    if (!zielGemerkt.has(schluessel)) {
+      if (zielGemerkt.size > 40) zielGemerkt.delete(zielGemerkt.keys().next().value);
+      // Reicht der Abstand nicht, mit versetzten Startpunkten erneut – das beste Ergebnis gilt
+      let best = null, bestMin = -1;
+      for (const start of [0.5, 0.2, 0.8, 0.35]) {
+        const z = zielpunkteRechnen(sd, n, rand, moFrei, spaltFrei, minD, start);
+        let m = Infinity;
+        for (let i = 0; i < z.length; i++) for (let j = i + 1; j < z.length; j++) m = Math.min(m, Math.hypot(z[i][0] - z[j][0], z[i][1] - z[j][1]));
+        if (m > bestMin) { best = z; bestMin = m; }
+        if (!minD || m >= minD - 0.01) break;
+      }
+      zielGemerkt.set(schluessel, best);
+    }
+    return zielGemerkt.get(schluessel).map((p) => p.slice());
+  }
+  function zielpunkteRechnen(sd, n, rand, moFrei, spaltFrei, minD, start) {
     const proben = [];
     for (let y = 0; y <= VB.h; y += 8) for (let x = sd === 'links' ? 0 : VB.mx; x <= (sd === 'links' ? VB.mx : VB.b); x += 8)
       if (abstand(sd, x, y) >= rand && Math.hypot(x - VB.mx, y - VB.my) >= moFrei && Math.abs(x - VB.mx) >= spaltFrei) proben.push([x, y]);
     if (!proben.length) return Array.from({ length: n }, () => [sd === 'links' ? 250 : 750, VB.my]);
     // Start: Proben der Reihe nach (von der Stirn zum Hinterkopf) gleichmäßig ausgewählt
     let z = [];
-    for (let i = 0; i < n; i++) z.push(proben[Math.floor((i + 0.5) / n * proben.length)]);
+    for (let i = 0; i < n; i++) z.push(proben[Math.min(proben.length - 1, Math.floor((i + start) / n * proben.length))]);
     for (let it = 0; it < 40; it++) {
       const sx = new Float64Array(n), sy = new Float64Array(n), c = new Float64Array(n);
       for (const [x, y] of proben) {
@@ -318,19 +339,18 @@
   }
 
   /**
-   * Plätze für ein Gehirn der Breite Wb px (Höhe Wb · 1,23, unverzerrt). Jeder Bereich ist ein Punkt, gleichmäßig über
-   * seine Hälfte verteilt (Lloyd). Trefferfläche eines Punkts ist seine Zelle – alles, was näher an ihm liegt als an
-   * einem anderen Punkt (gehirn.js wählt beim Antippen den nächsten Punkt bzw. den getroffenen Namen). Liegen alle
-   * Punkte ≥ 44 px auseinander, enthält jede Trefferfläche einen Kreis von 44 px.
-   * Namen: aussen = false (Handy) unter, über oder neben dem Punkt innerhalb des Umrisses; aussen = true (Tablet,
-   * Laptop) in einer Spalte links bzw. rechts neben dem Gehirn, mit Führungslinie zum Punkt – so bleibt die Gehirnform
-   * frei von Schrift. Die Fläche ist dann Wb + 2 · Spaltenbreite breit, das Gehirn beginnt bei ox.
+   * Plätze für ein Gehirn der Breite Wb px (Höhe Wb · 1,23, unverzerrt). Jeder Bereich ist ein Sternhaufen,
+   * gleichmäßig über seine Hälfte verteilt (Lloyd). Trefferfläche eines Haufens ist seine Zelle – alles, was näher an
+   * ihm liegt als an einem anderen (gehirn.js wählt beim Antippen den nächsten Haufen bzw. den getroffenen Namen).
+   * Liegen alle Haufen ≥ 44 px auseinander, enthält jede Trefferfläche einen Kreis von 44 px.
+   * Namen stehen wie in der früheren Wolke IN der Wolke: unter, über oder neben ihrem Haufen, innerhalb des Umrisses.
+   * namen: Stufe der Beschriftung (NAMEN_STUFEN: 'kurz-gross', 'kurz', 'handy').
    */
-  function anordnenZellen(bereiche, Wb, modus, mass, aussen) {
+  function anordnenZellen(bereiche, Wb, modus, mass, namen) {
     const m = MASSE[modus];
     const halb = m.tap / 2;
-    const ox = aussen ? spaltenBreite(bereiche, modus, mass) : 0;
-    const s = Wb / VB.b, H = Math.round(VB.h * s), W = Wb + 2 * ox;
+    const ox = 0;
+    const s = Wb / VB.b, H = Math.round(VB.h * s), W = Wb;
     const C = { x: ox + VB.mx * s, y: VB.my * s };
     const mo = { x: C.x, y: C.y, d: Math.round(Math.max(44, Math.min(64, Wb * 0.1))) };
     const rand = (sd, x, y) => abstand(sd, (x - ox) / s, y / s) * s;     // px innerhalb des Umrisses
@@ -339,7 +359,7 @@
       const misch = bereiche.filter((b) => b.seite === sd && b.misch), rein = bereiche.filter((b) => b.seite === sd && !b.misch);
       const n = misch.length + rein.length;
       if (!n) continue;
-      const z = zielpunkte(sd, n, (m.d / 2 + 6) / s, (mo.d / 2 + halb + 2) / s, (halb + 1) / s, (m.tap + 4) / s).map(([x, y]) => [ox + x * s, y * s]);
+      const z = zielpunkte(sd, n, (m.d / 2 + 3) / s, (mo.d / 2 + halb + 2) / s, (halb + 1) / s, (m.tap + 4) / s).map(([x, y]) => [ox + x * s, y * s]);
       // Die MO nächsten Punkte bekommen die Mischbereiche; die übrigen Bereiche in Listen-Reihenfolge von der Mitte
       // der Hälfte nach außen
       const mitte = z.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]);
@@ -355,88 +375,97 @@
     });
     const knoten = [];
     let namenKonflikte = 0, mehrdeutig = 0;
-    const neuerKnoten = (p, art, r, linie) => knoten.push({ id: p.b.id, x: p.x, y: p.y, px: p.x, py: p.y, d: m.d, tap: m.tap, art, lw: r.r - r.l, name: r, linie,
+    const neuerKnoten = (p, art, r, linie) => knoten.push({ id: p.b.id, x: p.x, y: p.y, px: p.x, py: p.y, d: m.d, tap: m.tap, art, lw: r.r - r.l, name: r, linie, text: namensText(p.b, namen),
       kasten: { l: p.x - halb, t: p.y - halb, r: p.x + halb, b: p.y + halb }, radius: Math.round(Math.hypot(p.x - C.x, p.y - C.y) / s) });
-    if (aussen) {
-      // Spalten: Namen in der Höhe ihres Punkts, bei Bedarf auseinandergeschoben (Reihenfolge bleibt → keine Kreuzungen)
-      const nL = punkte.filter((p) => p.b.seite === 'links').length, nR = punkte.filter((p) => p.b.seite === 'rechts').length;
-      const spalteVon = (p) => p.b.seite === 'mitte' ? (nL <= nR ? 'links' : 'rechts') : p.b.seite;
-      for (const sd of ['links', 'rechts']) {
-        const liste = punkte.filter((p) => spalteVon(p) === sd).sort((p, q) => p.y - q.y);
-        if (!liste.length) continue;
-        const takt = Math.min(m.zeile + 6, (H - 4) / liste.length);
-        if (takt < m.zeile + 1) namenKonflikte += liste.length;
-        const ys = liste.map((p) => p.y);
-        for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i], i ? ys[i - 1] + takt : m.zeile / 2 + 2);
-        for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i], i < ys.length - 1 ? ys[i + 1] - takt : H - m.zeile / 2 - 2);
-        for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i], i ? ys[i - 1] + takt : m.zeile / 2 + 2);
-        liste.forEach((p, i) => {
-          const lw = textBreiteVon(p.b, modus, mass);
-          const r = sd === 'links' ? { l: ox - 12 - lw, r: ox - 12 } : { l: ox + Wb + 12, r: ox + Wb + 12 + lw };
-          r.t = ys[i] - m.zeile / 2; r.b = r.t + m.zeile;
-          neuerKnoten(p, 'aussen-' + sd, r, { x1: p.x, y1: p.y, x2: sd === 'links' ? r.r + 4 : r.l - 4, y2: ys[i] });
-        });
-      }
-      knoten.sort((p, q) => punkte.findIndex((x) => x.b.id === p.id) - punkte.findIndex((x) => x.b.id === q.id));
-    } else {
+    {
       // Mehrere Durchgänge: Wer im vorigen Durchgang keinen freien Platz fand, wählt im nächsten zuerst
+      // Lagen eines Namens: darunter, darüber, daneben, dann seitlich versetzt; je Lage die Grundfehler
+      // (außerhalb des Umrisses/der Fläche: 10, näher an einem fremden Haufen als am eigenen: 3)
+      const LAGEN = [['unten', 0], ['oben', 0], ['rechts', 0], ['links', 0], ['unten', 1], ['unten', -1], ['oben', 1], ['oben', -1], ['rechts', -1], ['rechts', 1], ['links', -1], ['links', 1],
+        ['unten', 1.8], ['unten', -1.8], ['oben', 1.8], ['oben', -1.8], ['rechts', -2], ['rechts', 2], ['links', -2], ['links', 2],
+        ['unten', 0, 7], ['oben', 0, 7], ['unten', 1, 7], ['unten', -1, 7], ['oben', 1, 7], ['oben', -1, 7]];
+      const kandidaten = new Map(punkte.map((p) => {
+        const lw = textBreiteVon(p.b, modus, mass, namen);
+        return [p, LAGEN.map(([art, v, weiter = 0]) => {
+          // weiter: etwas mehr Abstand vom Haufen (nur wenn es eng wird)
+          const t = art === 'unten' ? p.y + m.d / 2 + 1 + weiter : art === 'oben' ? p.y - m.d / 2 - 1 - m.zeile - weiter : p.y - m.zeile / 2 + (art === 'rechts' || art === 'links' ? v * (m.zeile / 2 + 2) : 0);
+          const l = art === 'rechts' ? p.x + m.d / 2 + 3 : art === 'links' ? p.x - m.d / 2 - 3 - lw : p.x - lw / 2 + v * (lw / 2 - 4);
+          const r = { l, t, r: l + lw, b: t + m.zeile };
+          const ecken = [[r.l, r.t], [r.r, r.t], [r.l, r.b], [r.r, r.b], [(r.l + r.r) / 2, r.t], [(r.l + r.r) / 2, r.b]];
+          let grund = 0;
+          if (p.b.seite !== 'mitte' && !ecken.every(([x, y]) => rand(p.b.seite, x, y) >= -8)) grund += 10;
+          if (r.l < 0 || r.r > W || r.t < 0 || r.b > H) grund += 10;
+          const nx = Math.max(r.l, Math.min(p.x, r.r)), ny = Math.max(r.t, Math.min(p.y, r.b)), eigen = Math.hypot(nx - p.x, ny - p.y);
+          const mx = (r.l + r.r) / 2, my = (r.t + r.b) / 2, mitteEigen = Math.hypot(mx - p.x, my - p.y);
+          const mehr = punkte.some((q) => q !== p && (Math.hypot(Math.max(r.l, Math.min(q.x, r.r)) - q.x, Math.max(r.t, Math.min(q.y, r.b)) - q.y) < eigen + 4 || Math.hypot(mx - q.x, my - q.y) < mitteEigen + 4));
+          return { art, r, grund: grund + (mehr ? 3 : 0), mehr };
+        })];
+      }));
+      const feste = punkte.map((p) => ({ l: p.x - m.d / 2, t: p.y - m.d / 2, r: p.x + m.d / 2, b: p.y + m.d / 2 }));
+      feste.push({ l: C.x - mo.d / 2, t: C.y - mo.d / 2, r: C.x + mo.d / 2, b: C.y + mo.d / 2 });
+      const stoesse = (r, wahlen, ohne) => {
+        let n = 0;
+        for (const o of feste) if (ueberschneidet(r, o, 1)) n++;
+        for (const [q, w] of wahlen) if (q !== ohne && ueberschneidet(r, w.r, 1)) n++;
+        return n;
+      };
+      // 1) der Reihe nach die erste Lage ohne Fehler (sonst die beste) …
       const setzeNamen = (reihe) => {
-        const belegt = punkte.map((p) => ({ l: p.x - m.d / 2, t: p.y - m.d / 2, r: p.x + m.d / 2, b: p.y + m.d / 2 }));
-        belegt.push({ l: C.x - mo.d / 2, t: C.y - mo.d / 2, r: C.x + mo.d / 2, b: C.y + mo.d / 2 });
-        const wahlen = new Map(), schwer = [], hart = [];
+        const wahlen = new Map();
         for (const p of reihe) {
-          const lw = textBreiteVon(p.b, modus, mass);
           let wahl = null, bestFehler = Infinity;
-          // darunter, darüber, daneben, dann darunter/darüber seitlich versetzt
-          // (bei vielen Bereichen zuletzt auch daneben, leicht nach oben bzw. unten versetzt)
-          for (const [art, v] of [['unten', 0], ['oben', 0], ['rechts', 0], ['links', 0], ['unten', 1], ['unten', -1], ['oben', 1], ['oben', -1], ['rechts', -1], ['rechts', 1], ['links', -1], ['links', 1]]) {
-            const t = art === 'unten' ? p.y + m.d / 2 + 1 : art === 'oben' ? p.y - m.d / 2 - 1 - m.zeile : p.y - m.zeile / 2 + (art === 'rechts' || art === 'links' ? v * (m.zeile / 2 + 2) : 0);
-            const l = art === 'rechts' ? p.x + m.d / 2 + 3 : art === 'links' ? p.x - m.d / 2 - 3 - lw : p.x - lw / 2 + v * (lw / 2 - 4);
-            const r = { l, t, r: l + lw, b: t + m.zeile };
-            const ecken = [[r.l, r.t], [r.r, r.t], [r.l, r.b], [r.r, r.b], [(r.l + r.r) / 2, r.t], [(r.l + r.r) / 2, r.b]];
-            let fehler = 0;
-            if (p.b.seite !== 'mitte' && !ecken.every(([x, y]) => rand(p.b.seite, x, y) >= 2)) fehler += 10;
-            if (r.l < 0 || r.r > W || r.t < 0 || r.b > H) fehler += 10;
-            if (belegt.some((o) => ueberschneidet(r, o, 1))) fehler += 5;
-            // eindeutig zuzuordnen: der Name liegt näher an seinem Punkt als an jedem anderen
-            const nx = Math.max(r.l, Math.min(p.x, r.r)), ny = Math.max(r.t, Math.min(p.y, r.b)), eigen = Math.hypot(nx - p.x, ny - p.y);
-            const mx = (r.l + r.r) / 2, my = (r.t + r.b) / 2, mitteEigen = Math.hypot(mx - p.x, my - p.y);
-            if (punkte.some((q) => q !== p && (Math.hypot(Math.max(r.l, Math.min(q.x, r.r)) - q.x, Math.max(r.t, Math.min(q.y, r.b)) - q.y) < eigen + 4 || Math.hypot(mx - q.x, my - q.y) < mitteEigen + 4))) fehler += 3;
-            if (fehler < bestFehler) { bestFehler = fehler; wahl = { art, r }; }
-            if (!fehler) break;
+          for (const k of kandidaten.get(p)) {
+            const f = k.grund + (stoesse(k.r, wahlen, p) ? 5 : 0);
+            if (f < bestFehler) { bestFehler = f; wahl = k; }
+            if (!f) break;
           }
-          if (bestFehler) schwer.push(p);
-          if (bestFehler >= 5) hart.push(p);
-          belegt.push(wahl.r);
           wahlen.set(p, wahl);
         }
-        return { wahlen, schwer, hart };
+        return wahlen;
       };
-      let reihe = punkte.slice(), best = setzeNamen(reihe);
-      for (let versuch = 0; versuch < 6 && best.schwer.length; versuch++) {
+      // 2) … dann verbessern: Wer noch anstößt, sucht sich – bei festen Nachbarn – die Lage mit den wenigsten Stößen
+      const verbessern = (wahlen) => {
+        for (let runde = 0; runde < 8; runde++) {
+          let geaendert = false;
+          for (const p of punkte) {
+            const jetzt = wahlen.get(p), fJetzt = jetzt.grund + 5 * stoesse(jetzt.r, wahlen, p);
+            if (!fJetzt) continue;
+            let best = jetzt, bf = fJetzt;
+            for (const k of kandidaten.get(p)) { const f = k.grund + 5 * stoesse(k.r, wahlen, p); if (f < bf) { bf = f; best = k; } }
+            if (best !== jetzt) { wahlen.set(p, best); geaendert = true; }
+          }
+          if (!geaendert) break;
+        }
+        const hart = [], schwer = [];
+        for (const p of punkte) { const w = wahlen.get(p); const f = w.grund + (stoesse(w.r, wahlen, p) ? 5 : 0); if (f) schwer.push(p); if (f >= 5) hart.push(p); }
+        return { wahlen, hart, schwer };
+      };
+      let reihe = punkte.slice(), best = verbessern(setzeNamen(reihe));
+      for (let versuch = 0; versuch < 4 && best.schwer.length; versuch++) {
         reihe = best.schwer.concat(reihe.filter((p) => !best.schwer.includes(p)));
-        const neu = setzeNamen(reihe);
+        const neu = verbessern(setzeNamen(reihe));
         if (neu.hart.length < best.hart.length || (neu.hart.length === best.hart.length && neu.schwer.length < best.schwer.length)) best = neu;
       }
       namenKonflikte = best.hart.length;          // Überschneidung oder außerhalb des Umrisses
-      mehrdeutig = best.schwer.length - best.hart.length;   // Name näher an einem fremden Punkt
+      mehrdeutig = best.schwer.length - best.hart.length;   // Name näher an einem fremden Haufen
       for (const p of punkte) { const w = best.wahlen.get(p); neuerKnoten(p, w.art, w.r, null); }
     }
     let minAbstand = Infinity;
     for (let i = 0; i < punkte.length; i++) for (let j = i + 1; j < punkte.length; j++) minAbstand = Math.min(minAbstand, Math.hypot(punkte[i].x - punkte[j].x, punkte[i].y - punkte[j].y));
     // auch MO: Rand von MO mindestens 22 px vom Punkt (der 44-px-Kreis ragt nicht in MO)
     for (const p of punkte) minAbstand = Math.min(minAbstand, 2 * (Math.hypot(p.x - C.x, p.y - C.y) - mo.d / 2));
-    return { modus, breite: W, hoehe: H, gehirn: { x: ox, b: Wb, h: H }, ox, s, aussen: !!aussen, mo, knoten, fehlt: [], masse: m,
+    return { modus, namen, breite: W, hoehe: H, gehirn: { x: ox, b: Wb, h: H }, ox, s, mo, knoten, fehlt: [], masse: m,
       minAbstand: Math.floor(minAbstand), namenKonflikte, mehrdeutig };
   }
 
-  const namensText = (b, modus) => String(modus === 'handy' ? b.handy : b.kurz).replace(/\u00ad/g, '');
-  function textBreiteVon(b, modus, mass) {
-    const px = MASSE[modus].schrift;
-    return mass ? Math.ceil(mass(namensText(b, modus), px)) + 4 : textBreite(namensText(b, modus), px);
+  /** angezeigter Name je Stufe: 'kurz-gross' = Kurzname in Großbuchstaben wie die Haufen-Namen der früheren Wolke,
+      'kurz' = Kurzname normal geschrieben (rund ein Viertel schmaler), 'handy' = ganz kurzer Name */
+  const NAMEN_STUFEN = ['kurz-gross', 'kurz', 'handy'];
+  const namensText = (b, namen) => { const t = String(namen === 'handy' ? b.handy : b.kurz).replace(/\u00ad/g, ''); return namen === 'kurz-gross' ? t.toLocaleUpperCase('de-DE') : t; };
+  function textBreiteVon(b, modus, mass, namen) {
+    const px = MASSE[modus].schrift, t = namensText(b, namen), sperr = t.length * px * SPERRUNG;
+    return Math.ceil((mass ? mass(t, px) + 4 : textBreite(t, px)) + sperr);
   }
-  /** Breite einer Namensspalte neben dem Gehirn (längster Name + Platz für die Führungslinie) */
-  function spaltenBreite(bereiche, modus, mass) { return Math.max(40, ...bereiche.map((b) => textBreiteVon(b, modus, mass))) + 20; }
 
   /** Bereich zu einem Tipp/Klick (px in der Gehirnfläche): im 44-px-Kreis um einen Punkt dieser Punkt, sonst ein
       getroffener Name, sonst der nächste Punkt (seine Zelle). Außerhalb des Gehirns nur nah an einem Punkt. */
@@ -451,22 +480,31 @@
   }
 
   /**
-   * Plätze in px. Handy: Gehirn in voller Breite, Namen darin. Tablet/Laptop: Namen in Spalten links und rechts, das
-   * Gehirn dazwischen so groß, dass es ganz in `hoehe` passt (nie verzerrt). Liegen die Punkte dann enger als
-   * 44 px, wird es schrittweise größer (bis maxBreite) – dann scrollt die Spalte senkrecht statt etwas wegzulassen.
-   * Ist die Spalte für Namen außen zu schmal, stehen die Namen wie am Handy im Gehirn.
+   * Plätze in px. Handy: Wolke in voller Breite, ganz kurze Namen. Tablet/Laptop: so groß, dass die ganze Wolke in
+   * `hoehe` passt (nie verzerrt) – erst mit Kurznamen in Großbuchstaben, bei Platzmangel normal geschrieben, zuletzt
+   * mit den ganz kurzen. Liegen die Haufen dann
+   * enger als 44 px oder überschneiden sich Namen, wird sie schrittweise größer (bis maxBreite) – dann scrollt die
+   * Spalte senkrecht statt etwas wegzulassen.
    * mass(text, px): echte Textbreite (im Browser per Canvas), sonst Schätzung.
    */
   function anordnen(bereiche, { modus = 'laptop', breite = 1000, hoehe, maxBreite, mass } = {}) {
-    if (modus === 'handy') return anordnenZellen(bereiche, Math.floor(breite), modus, mass, false);
-    const gut = (x) => x.minAbstand >= x.masse.tap && !x.namenKonflikte;
+    // gut: Haufen ≥ 44 px auseinander, kein Name stößt an, höchstens wenige Namen stehen näher an einem fremden Haufen
+    const gut = (x) => x.minAbstand >= x.masse.tap && !x.namenKonflikte && x.mehrdeutig <= Math.max(2, Math.round(bereiche.length * 0.06));
+    const wert = (x) => (x.minAbstand >= x.masse.tap ? 0 : 1000) + x.namenKonflikte * 10 + x.mehrdeutig;
+    const versuche = (w) => {
+      let best = null;
+      for (const namen of modus === 'handy' ? ['handy'] : NAMEN_STUFEN) {
+        const a = anordnenZellen(bereiche, w, modus, mass, namen);
+        if (gut(a)) return a;
+        if (!best || wert(a) < wert(best)) best = a;
+      }
+      return best;
+    };
+    if (modus === 'handy') return versuche(Math.floor(breite));
     const grenze = Math.floor(Math.max(breite, maxBreite || breite));
-    const sp = spaltenBreite(bereiche, modus, mass);
-    const innen = grenze - 2 * sp < 300;
-    const wMax = innen ? grenze : grenze - 2 * sp;
-    let w = Math.floor(Math.min(innen ? breite : breite - 2 * sp, hoehe ? hoehe / VERH : Infinity));
-    let a = anordnenZellen(bereiche, w, modus, mass, !innen);
-    while (!gut(a) && w < wMax) { w = Math.min(wMax, Math.floor(w * 1.05)); a = anordnenZellen(bereiche, w, modus, mass, !innen); }
+    let w = Math.floor(Math.min(breite, hoehe ? hoehe / VERH : Infinity));
+    let a = versuche(w);
+    while (!gut(a) && w < grenze) { w = Math.min(grenze, Math.floor(w * 1.06)); a = versuche(w); }
     return a;
   }
 
@@ -475,7 +513,7 @@
 
   function modusFuer(breite) { return breite < 600 ? 'handy' : breite < 1024 ? 'tablet' : 'laptop'; }
 
-  const GehirnLogik = { VB, VERH, MASSE, STATUS_TEXT, FORM, svgPfade, randAbstand, treffer, agentStatus, seite, bereichVon, statusKarte, aufbereiten, anordnen, inEinheiten, textBreite, modusFuer };
+  const GehirnLogik = { VB, VERH, MASSE, SPERRUNG, NAMEN_STUFEN, STATUS_TEXT, FORM, svgPfade, randAbstand, abstandRaster: abstand, treffer, agentStatus, seite, bereichVon, statusKarte, aufbereiten, anordnen, inEinheiten, textBreite, modusFuer };
   if (typeof module !== 'undefined' && module.exports) module.exports = GehirnLogik;
   if (typeof window !== 'undefined') window.GehirnLogik = GehirnLogik;
 })();
