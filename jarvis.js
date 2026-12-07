@@ -9,25 +9,11 @@ const Jarvis = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const TTS = 'speechSynthesis' in window ? window.speechSynthesis : null;
 
-  // Für die Wolke, solange die Zentrale (noch) nicht antwortet
-  const STANDARD_AGENTEN = [
-    ['aufgaben', 'Aufgaben-Agent', 'Legt Aufgaben in Google Tasks an, ändert sie und hakt sie ab.'],
-    ['termine', 'Termin-Agent', 'Liest den Kalender und trägt Termine ein. Ändern/Löschen nur nach Freigabe.'],
-    ['mails', 'Mail-Agent', 'Liest ungelesene Mails. Nur lesen – sendet nie.'],
-    ['ideen', 'Ideen-Agent', 'Verwaltet den Ideenspeicher.'],
-    ['planer', 'Planer-Agent', 'Tagesplan und Briefing.'],
-    ['budget', 'Budget-Agent', 'Trägt genannte Zahlungen in den Budgetplaner ein.'],
-    ['impuls', 'Impuls-Agent', 'Meldet sich von selbst mit Hinweisen und Vorschlägen.'],
-    ['freigabe', 'Freigabe-Wächter', 'Lässt nur ausdrücklich Freigegebenes ausführen.'],
-    ['waechter', 'Sitzungs-Wächter', 'Überwacht Claude-Sitzungen.'],
-    ['bote', 'Briefkasten-Agent', 'Verbindung zum Google-Skript für Watch & Briefing.']
-  ].map(([id, name, aufgabe]) => ({ id, name, aufgabe, art: 'fest', status: 'getrennt' }));
 
   const j = {
     verbunden: null, warVerbunden: false, zustand: null, letzteNr: 0, lokal: [], gezeigt: new Set(),
     lauf: 0, aktualisierenTimer: null, typ: 'aufgabe', hinweisOffline: false, ersteRunde: true
   };
-  let agentenStand = { agenten: STANDARD_AGENTEN, jarvis: { status: 'getrennt' } };
 
   // ---------- Verbindung ----------
   function zentraleBereit() { const c = Studio.cfg; return !!(c.zentrale && (c.zentrale === 'demo' || c.zentraleSchluessel)); }
@@ -68,7 +54,7 @@ const Jarvis = (() => {
         j.hinweisOffline = true;
         lokal('jarvis', 'Guten Tag. Die Zentrale auf Ihrem Laptop ist noch nicht eingerichtet. Bis dahin notiere ich Aufgaben, Termine und Ideen direkt in Google. Claude-Aufgaben pausieren.');
       }
-      wolkeAktualisieren();
+      buehneAktualisieren();
       return;
     }
     try {
@@ -93,8 +79,7 @@ const Jarvis = (() => {
         j.hinweisOffline = true;
         lokal('jarvis', 'Die Zentrale auf Ihrem Laptop antwortet nicht (' + err.message + '). Claude-Aufgaben starten in dieser Zeit nicht. Ihre Todos funktionieren weiter – ich melde mich, sobald die Verbindung steht.', warAn === true);
       }
-      agentenStand = { agenten: STANDARD_AGENTEN, jarvis: { status: 'getrennt' } };
-      wolkeAktualisieren();
+      buehneAktualisieren();
       setTimeout(() => { if (lauf === j.lauf) verbinden(); }, 15000);
     }
   }
@@ -110,7 +95,7 @@ const Jarvis = (() => {
           if (e.art === 'teil') { j.teil = e.text; if (e.sprechen) gespraechTeil(e.sprechen); chatZeichnen(); continue; } // MO schreibt gerade
           if (e.art === 'fachagent') {
             if (j.zustand) { j.zustand.aktiveAgenten = Object.assign({}, j.zustand.aktiveAgenten, { [e.agent]: e.status }); }
-            if (window.Wolke && Wolke.setzeAktive) Wolke.setzeAktive(j.zustand ? j.zustand.aktiveAgenten : {});
+            if (window.Buehne) Buehne.zeichnen();
             continue;
           }
           if (e.art === 'ideen') { window.dispatchEvent(new CustomEvent('mo:ideen')); continue; } // Ideen-Wand auffrischen
@@ -442,25 +427,20 @@ const Jarvis = (() => {
 
   function allesZeichnen() {
     const z = j.zustand;
-    if (z) agentenStand = { agenten: z.agenten, jarvis: z.jarvis };
     const offen = z ? z.vorschlaege.filter((v) => v.status === 'offen').length : 0;
     const zaehler = $('#zaehlerFreigaben');
     zaehler.hidden = !offen; zaehler.textContent = offen;
     chatZeichnen();
     liveZeichnen();
-    wolkeAktualisieren();
+    buehneAktualisieren();
     document.dispatchEvent(new CustomEvent('studio:daten')); // Seitenanzeigen auffrischen
     if (Studio.z.ansicht === 'sitzungen' && arbeit.reiter !== 'bibliothek' && arbeit.reiter !== 'agenten') Studio.zeichnen();
   }
 
-  function wolkeAktualisieren() {
-    // Katalog immer laden – auch wenn die Wolke (Modul) noch nicht fertig ist; sie holt ihn sich beim Start ab
+  /** Agenten-Gehirn auf der MO-Startseite (web/buehne.js) – ersetzt die frühere 3D-Agenten-Wolke */
+  function buehneAktualisieren() {
     katalogLaden();
-    if (!window.Wolke) return;
-    // Selbstheilung: Hat die Wolke den Katalog verpasst (z. B. weil sie später geladen wurde), jetzt nachreichen
-    if (j.katalog && Wolke.setzeKatalog && Wolke.bereiche === 0) Wolke.setzeKatalog(j.katalog);
-    window.Wolke.setzeAgenten(agentenStand.agenten, agentenStand.jarvis);
-    if (Wolke.setzeAktive) Wolke.setzeAktive((j.zustand && j.zustand.aktiveAgenten) || {});
+    if (window.Buehne) Buehne.zeichnen();
   }
 
   // ---------- Arbeit (Schublade): Aufträge · Bibliothek · Agenten · Meldungen ----------
@@ -472,18 +452,18 @@ const Jarvis = (() => {
   const arbeit = { reiter: 'auftraege', bib: null, bibSuche: '', agentSuche: '', offen: new Set(), fertigOffen: new Set() };
 
   async function katalogLaden() {
-    // Ohne Zentrale: mitgelieferten Katalog zeigen, damit die Wolke nie leer ist (eigene Agenten kommen mit der Verbindung dazu)
+    // Ohne Zentrale: mitgelieferten Katalog zeigen, damit das Gehirn nie leer ist (eigene Agenten kommen mit der Verbindung dazu)
     if (!j.zustand) {
       if (!j.katalog && window.DEMO_KATALOG) {
         j.katalog = window.DEMO_KATALOG;
-        if (window.Wolke && Wolke.setzeKatalog) Wolke.setzeKatalog(j.katalog);
+        if (window.Buehne) Buehne.zeichnen();
       }
       return;
     }
     if (j.katalog && j.katalog.version === j.zustand.katalogVersion) return;
     try {
       j.katalog = await zentrale('GET', '/api/katalog');
-      if (window.Wolke && Wolke.setzeKatalog) Wolke.setzeKatalog(j.katalog);
+      if (window.Buehne) Buehne.zeichnen();
       if (Studio.z.ansicht === 'sitzungen') Studio.zeichnen();
     } catch (e) { /* später erneut */ }
   }
@@ -575,7 +555,7 @@ const Jarvis = (() => {
     rest += fertigBlock('auftraege', 'Fertige Aufträge der letzten 3 Tage', fertig, (a) => tmAuftragHtml(a, true));
     rest += fertigBlock('sitzungen', 'Beendete Sitzungen der letzten 3 Tage', fertigS, tmSitzungHtml);
     rest += `<p class="leise tm-ordner">Freigeschaltete Ordner für Claude-Sitzungen: ${z.ordner.length ? z.ordner.map(esc).join(', ') : 'keine'}</p>`;
-    // Agenten-Gehirn (web/gehirn.js) – ersetzt auf der Team-Seite die Agenten-Wolke
+    // Agenten-Gehirn (web/gehirn.js) – dasselbe Gehirn wie auf der MO-Startseite, hier mit Panel bzw. Liste
     if (!j.katalog) katalogLaden();
     const g = window.Gehirn ? Gehirn.html(z, j.katalog) : null;
     tmBreit = !!(g && g.geo.breit);
@@ -828,7 +808,7 @@ const Jarvis = (() => {
     const g = document.querySelector('.tm-spalte-gehirn'); if (g) g.scrollTop = m.gehirn;
     const p = document.querySelector('.tm-panel'); if (p) p.scrollTop = m.panel;
     const gz = window.Gehirn && Gehirn.zustand;
-    if (gz && gz.fokusNach) { const k = document.querySelector(`.gh-ziel[data-id="${CSS.escape(gz.fokusNach)}"]`); gz.fokusNach = ''; if (k) { k.focus({ preventScroll: true }); return; } }
+    if (gz && gz.fokusNach) { const k = document.querySelector(`#inhalt .gh-ziel[data-id="${CSS.escape(gz.fokusNach)}"]`); gz.fokusNach = ''; if (k) { k.focus({ preventScroll: true }); return; } }
     let el = null;
     if (m.j) el = document.querySelector(`#inhalt [data-j="${m.j}"]${m.id ? `[data-id="${CSS.escape(m.id)}"]` : ''}`);
     else if (m.fid && m.fid !== 'inhalt') el = document.getElementById(m.fid);
@@ -946,7 +926,7 @@ const Jarvis = (() => {
       if (window.Gehirn) Gehirn.zeigen(id, j.katalog);
       Studio.zeichnen();
       const gz = window.Gehirn && Gehirn.zustand;
-      const k = gz && document.querySelector(`.gh-ziel[data-id="${CSS.escape(gz.auswahl)}"]`);
+      const k = gz && document.querySelector(`#inhalt .gh-ziel[data-id="${CSS.escape(gz.auswahl)}"]`);
       if (k) { k.scrollIntoView({ block: 'center' }); if (Gehirn.blattModus(gz.geo)) Gehirn.klick('gh-wahl', gz.auswahl, k, gz.agent); else k.focus({ preventScroll: true }); }
     }
     if (was === 'kanal-kopieren') { const k = j.zustand && j.zustand.ntfy && j.zustand.ntfy.kanal; if (k) navigator.clipboard.writeText(k).then(() => toast('Kanalname kopiert.'), () => toast(k)); }
@@ -1119,7 +1099,7 @@ const Jarvis = (() => {
   function zentraleStimmeNutzen() {
     return !!(j.verbunden && j.zustand && j.zustand.stimme && j.zustand.stimme.bereit && !Studio.cfg.stimmeName && Studio.cfg.zentrale !== 'demo');
   }
-  /** Lautstärke der Stimme → Impulse am Kern der Wolke (echter Sprechrhythmus) */
+  /** Lautstärke der Stimme → Impulse an MO im Gehirn (echter Sprechrhythmus) */
   function pegelVerfolgen() {
     if (!analyse) {
       try {
@@ -1139,7 +1119,7 @@ const Jarvis = (() => {
       let s = 0; for (let i = 0; i < pegelDaten.length; i++) { const x = (pegelDaten[i] - 128) / 128; s += x * x; }
       const rms = Math.sqrt(s / pegelDaten.length);
       // Silbe = Lautstärke steigt deutlich an
-      if (!oben && rms > 0.06 && rms > vorher * 1.25) { oben = true; if (window.Wolke && Wolke.sprichtImpuls) Wolke.sprichtImpuls(); }
+      if (!oben && rms > 0.06 && rms > vorher * 1.25) { oben = true; if (window.Buehne) Buehne.sprichtImpuls(); }
       if (oben && rms < 0.035) oben = false;
       vorher = rms * 0.6 + vorher * 0.4;
       requestAnimationFrame(schritt);
@@ -1181,7 +1161,7 @@ const Jarvis = (() => {
       await new Promise((ok) => { moAudio.onended = ok; moAudio.onerror = ok; });
     }
   }
-  moAudio.onplay = () => { if (window.Wolke) Wolke.setzeSpricht(true); pegelVerfolgen(); };
+  moAudio.onplay = () => { if (window.Buehne) Buehne.setzeSpricht(true); pegelVerfolgen(); };
 
   function sprechen(text) {
     if (!text || !Studio.cfg.stimme) { gesprochen(); return; }
@@ -1195,7 +1175,7 @@ const Jarvis = (() => {
       const fertig = () => {
         if (!sprichtGerade) return;
         sprichtGerade = false; pegelLauf++;
-        if (window.Wolke) Wolke.setzeSpricht(false);
+        if (window.Buehne) Buehne.setzeSpricht(false);
         gesprochen();
       };
       let angefangen = false;
@@ -1227,11 +1207,11 @@ const Jarvis = (() => {
       const fertig = () => {
         if (!sprichtGerade) return;
         sprichtGerade = false; clearTimeout(sprechTimer);
-        if (window.Wolke) Wolke.setzeSpricht(false);
+        if (window.Buehne) Buehne.setzeSpricht(false);
         gesprochen();
       };
-      u.onstart = () => { if (window.Wolke) Wolke.setzeSpricht(true); window.dispatchEvent(new CustomEvent('mo:satz', { detail: satz })); };
-      u.onboundary = (ev) => { if (ev.name === 'word' && window.Wolke && Wolke.sprichtImpuls) Wolke.sprichtImpuls(); };
+      u.onstart = () => { if (window.Buehne) Buehne.setzeSpricht(true); window.dispatchEvent(new CustomEvent('mo:satz', { detail: satz })); };
+      u.onboundary = (ev) => { if (ev.name === 'word' && window.Buehne) Buehne.sprichtImpuls(); };
       u.onend = u.onerror = fertig;
       sprechTimer = setTimeout(fertig, 2500 + satz.length * 90); // Chrome meldet das Ende nicht immer
       TTS.speak(u);
@@ -1298,7 +1278,7 @@ const Jarvis = (() => {
     $('#knopfMikro').classList.toggle('hoert', hoert && h.modus !== 'wach');
     $('#knopfGespraech').classList.toggle('aktiv', h.modus === 'gespraech');
     $('#knopfGespraech').setAttribute('aria-pressed', String(h.modus === 'gespraech'));
-    if (window.Wolke) Wolke.setzeHoert(hoert && (h.modus !== 'wach' || h.befehl));
+    if (window.Buehne) Buehne.setzeHoert(hoert && (h.modus !== 'wach' || h.befehl));
     if (h.modus === 'gespraech') gespraechAnzeigen();
     else if (h.modus === 'wach') statusSetzen(h.befehl ? 'Ja, bitte?' : 'wartet auf „Hey MO“');
     else if (h.modus === 'einmal') statusSetzen('hört zu …');
@@ -1473,7 +1453,7 @@ const Jarvis = (() => {
     $('#gespraechGehoert').textContent = gs.text ? '„' + gs.text.slice(-90) + '“' : '';
     $('#gespraechReinreden').checked = gsReinreden();
     statusSetzen(gs.zustand === 'zuhoeren' ? 'hört zu …' : gs.zustand === 'denkt' ? 'denkt …' : gs.zustand === 'spricht' ? 'spricht …' : 'Gespräch');
-    if (window.Wolke) Wolke.setzeHoert(gs.zustand === 'zuhoeren' && !!gsSr);
+    if (window.Buehne) Buehne.setzeHoert(gs.zustand === 'zuhoeren' && !!gsSr);
   }
 
   function gespraechStarten({ ausRuf = false, still = false } = {}) {
@@ -1516,7 +1496,7 @@ const Jarvis = (() => {
     sprechLauf++; pegelLauf++;
     try { moAudio.pause(); } catch (e) { /* egal */ }
     try { if (TTS) TTS.cancel(); } catch (e) { /* egal */ }
-    if (sprach && window.Wolke) Wolke.setzeSpricht(false);
+    if (sprach && window.Buehne) Buehne.setzeSpricht(false);
   }
 
   function gsPausieren() {
@@ -1674,7 +1654,7 @@ const Jarvis = (() => {
   // Rufwort: startet nach der ersten Berührung (Browser verlangen eine Nutzeraktion fürs Mikrofon)
   document.addEventListener('pointerdown', () => { if (h.modus === 'aus' && grundModus() === 'wach') modusSetzen('wach'); }, { once: true });
 
-  // ---------- Agenten-Karte (aus der Wolke) ----------
+  // ---------- Agenten-Karte (Unteragent aus der Agentenliste) ----------
   const STATUS_DEUTSCH = { bereit: 'bereit', arbeitet: 'arbeitet', denkt: 'denkt nach', fehler: 'Fehler', wartet: 'wartet auf Freigabe', meldet: 'meldet etwas', getrennt: 'Zentrale offline', laeuft: 'läuft', haengt: 'hängt?', fertig: 'fertig', gestoppt: 'gestoppt', abgebrochen: 'abgebrochen' };
 
   function agentKarte(agent, x, y) {
@@ -1702,10 +1682,10 @@ const Jarvis = (() => {
     const b = k.offsetWidth || 320, hoehe = k.offsetHeight || 200;
     k.style.left = Math.max(16, Math.min(window.innerWidth - b - 16, x + 16)) + 'px';
     k.style.top = Math.max(80, Math.min(window.innerHeight - hoehe - 90, y - hoehe / 2)) + 'px';
-    $('#agentKarteZu').onclick = () => { k.hidden = true; if (window.Wolke) Wolke.auswahlAufheben(); };
+    $('#agentKarteZu').onclick = () => { k.hidden = true; };
   }
 
-  // ---------- Chat ein-/ausklappen (grundsätzlich eingeklappt – der Bildschirm gehört der Wolke) ----------
+  // ---------- Chat ein-/ausklappen (grundsätzlich eingeklappt – der Bildschirm gehört dem Agenten-Gehirn) ----------
   function chatUmschalten(offen) {
     if (offen === undefined) offen = !document.body.classList.contains('chat-offen');
     if (offen === document.body.classList.contains('chat-offen')) { if (offen) { j.ungelesen = 0; ungelesenZeigen(); } return; }
@@ -1760,7 +1740,6 @@ const Jarvis = (() => {
   return {
     rufwortAnwenden() { if (h.modus === 'aus' || h.modus === 'wach') modusSetzen(grundModus()); },
     neuVerbinden() { j.verbunden = null; j.warVerbunden = false; j.hinweisOffline = false; j.zustand = null; j.lokal = []; j.gezeigt.clear(); j.ersteRunde = true; verbinden(); },
-    get agentenStand() { return agentenStand; },
     get zustand() { return j.verbunden ? j.zustand : null; },
     get katalog() { return j.katalog; },
     agentKarte, sprechen, agentZuKarte

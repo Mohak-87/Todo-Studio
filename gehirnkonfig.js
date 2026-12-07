@@ -1,6 +1,7 @@
 /* Todo Studio – Agenten-Gehirn: welche Bereiche (IDs aus dem Agenten-Katalog) in welcher Hälfte stehen.
    Hier einfach ändern – kein Code nötig. Bereiche, die in keiner Liste stehen (oder neu hinzukommen), erscheinen
-   automatisch in der Mitte. Reihenfolge = Reihenfolge der Platzvergabe (zuerst genannte stehen näher an der Mitte
+   automatisch grau nahe MO („noch nicht zugeordnet“) – in der Hälfte ihrer Katalog-Gruppe, sonst in der kleineren
+   Hälfte (web/gehirnlogik.js, offeneZuordnen). Reihenfolge = Reihenfolge der Platzvergabe (zuerst genannte stehen näher an der Mitte
    ihrer Hälfte). `kurz`: Beschriftung im Gehirn (der volle Name steht im Detail und im Bildschirmleser-Text); \u00ad = weiches
    Trennzeichen, falls die Blase am Handy zu schmal ist. */
 'use strict';

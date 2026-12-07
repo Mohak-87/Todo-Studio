@@ -226,6 +226,25 @@
   }
 
   /**
+   * Bereiche ohne Eintrag in gehirnkonfig.js (z. B. von MO neu angelegt) bekommen trotzdem einen sauberen Platz: grau
+   * wie Mischbereiche (offen = true, „noch nicht zugeordnet“), nah an MO, in der Hälfte, in der die meisten Bereiche
+   * ihrer Katalog-Gruppe stehen – sonst in der Hälfte mit weniger Bereichen. So verteilt sie die Anordnung wie alle
+   * anderen Punkte (Abstand ≥ 44 px, Namen ohne Überschneidung), egal wie viele neu hinzukommen.
+   */
+  function offeneZuordnen(bereiche) {
+    const zahl = { links: 0, rechts: 0 };
+    for (const b of bereiche) if (b.seite !== 'mitte') zahl[b.seite]++;
+    for (const b of bereiche) {
+      if (b.seite !== 'mitte') continue;
+      const gruppe = { links: 0, rechts: 0 };
+      if (b.gruppe) for (const x of bereiche) if (x !== b && x.gruppe === b.gruppe && x.seite !== 'mitte' && !x.offen) gruppe[x.seite]++;
+      const sd = gruppe.links !== gruppe.rechts ? (gruppe.links > gruppe.rechts ? 'links' : 'rechts') : zahl.links <= zahl.rechts ? 'links' : 'rechts';
+      b.seite = sd; b.misch = true; b.offen = true;
+      zahl[sd]++;
+    }
+  }
+
+  /**
    * Bereiche fürs Gehirn: [{ id, name, kurz, handy, gruppe, seite, misch, agenten: [{ id, name, aufgabe, liefert, leitung, status, unter }],
    *   aktiv: Zahl arbeitender Agenten (auch Unteragenten) }] und Teams laufender Aufträge:
    * [{ id, titel, bereiche: [ids], ueberBeide }] – ueberBeide, sobald links UND rechts beteiligt sind.
@@ -238,6 +257,7 @@
         status: st.get(a.id) || 'bereit', unter: (a.unter || []).length, unterAktiv: (a.unter || []).filter((u) => st.get(u.id) === 'arbeitet').length }));
       return { id: b.id, name: b.name || b.id, kurz: kurzName(b, K), handy: handyName(b, K), gruppe: b.gruppe || '', seite: s.seite, misch: s.misch, agenten, aktiv: 0 };
     });
+    offeneZuordnen(bereiche);
     const nachId = new Map(bereiche.map((b) => [b.id, b]));
     for (const [id, s] of st) { if (s !== 'arbeitet') continue; const b = nachId.get(bereichVon(id, katalog)); if (b) b.aktiv++; }
     const teams = [];
@@ -368,8 +388,9 @@
           const lw = textBreiteVon(p.b, modus, mass);
           let wahl = null, bestFehler = Infinity;
           // darunter, darüber, daneben, dann darunter/darüber seitlich versetzt
-          for (const [art, v] of [['unten', 0], ['oben', 0], ['rechts', 0], ['links', 0], ['unten', 1], ['unten', -1], ['oben', 1], ['oben', -1]]) {
-            const t = art === 'unten' ? p.y + m.d / 2 + 1 : art === 'oben' ? p.y - m.d / 2 - 1 - m.zeile : p.y - m.zeile / 2;
+          // (bei vielen Bereichen zuletzt auch daneben, leicht nach oben bzw. unten versetzt)
+          for (const [art, v] of [['unten', 0], ['oben', 0], ['rechts', 0], ['links', 0], ['unten', 1], ['unten', -1], ['oben', 1], ['oben', -1], ['rechts', -1], ['rechts', 1], ['links', -1], ['links', 1]]) {
+            const t = art === 'unten' ? p.y + m.d / 2 + 1 : art === 'oben' ? p.y - m.d / 2 - 1 - m.zeile : p.y - m.zeile / 2 + (art === 'rechts' || art === 'links' ? v * (m.zeile / 2 + 2) : 0);
             const l = art === 'rechts' ? p.x + m.d / 2 + 3 : art === 'links' ? p.x - m.d / 2 - 3 - lw : p.x - lw / 2 + v * (lw / 2 - 4);
             const r = { l, t, r: l + lw, b: t + m.zeile };
             const ecken = [[r.l, r.t], [r.r, r.t], [r.l, r.b], [r.r, r.b], [(r.l + r.r) / 2, r.t], [(r.l + r.r) / 2, r.b]];

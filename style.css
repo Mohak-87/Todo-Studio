@@ -39,20 +39,12 @@ button { cursor: pointer; }
 a { color: var(--akzent); }
 ::selection { background: rgba(255, 255, 255, 0.203); }
 
-/* Weltraum-Hintergrund + Wolke */
+/* Weltraum-Hintergrund (MO-Startseite: darauf das Agenten-Gehirn, .buehne – Regeln beim Gehirn weiter unten) */
 .weltraum {
   position: fixed; inset: 0; z-index: 0;
   background:
     radial-gradient(ellipse at center, #0b0d14 0%, #05060a 70%);
 }
-#wolke { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; display: block; }
-.wolke-ersatz { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; pointer-events: none; }
-.wolke-ersatz .kern {
-  width: 220px; height: 220px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(196, 181, 253, .9) 0%, rgba(255, 255, 255, 0.248) 25%, rgba(91, 33, 182, .18) 55%, transparent 70%);
-  filter: blur(4px); animation: atmen 5s ease-in-out infinite;
-}
-@keyframes atmen { 50% { transform: scale(1.08); opacity: .85; } }
 
 /* Glas-Grundbaustein */
 .glas {
@@ -411,7 +403,7 @@ body.chat-offen .chat-knopf { opacity: 0; transform: scale(.7); pointer-events: 
 .chat-knopf .zaehler { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--warn); color: #1a1205; font-size: .72rem; font-weight: 700; display: grid; place-items: center; }
 .chat-knopf .zaehler[hidden] { display: none; }
 
-/* Handy & Tablet hochkant: Wolke oben, Chat als Panel unten, Schublade über allem */
+/* Handy & Tablet hochkant: Agenten-Gehirn oben, Chat als Panel unten, Schublade über allem */
 @media (max-width: 860px) {
   :root { --kopf-h: 56px; --dock-h: 60px; }
   .kopf { left: 8px; right: 8px; padding: 0 6px 0 14px; }
@@ -420,7 +412,7 @@ body.chat-offen .chat-knopf { opacity: 0; transform: scale(.7); pointer-events: 
   .pille { padding: 0 9px; }
   .dock { left: 8px; right: 8px; transform: none; justify-content: space-between; bottom: calc(8px + env(safe-area-inset-bottom)); }
   .dock button { width: auto; flex: 1; }
-  /* Chat eingeklappt: die Wolke bekommt den ganzen Bildschirm; aufgeklappt per Knopf */
+  /* Chat eingeklappt: das Agenten-Gehirn bekommt den ganzen Bildschirm; aufgeklappt per Knopf */
   .chat {
     left: 8px; right: 8px; width: auto; top: auto; bottom: var(--unten);
     height: min(62vh, calc(var(--vh, 100vh) - var(--unten) - var(--kopf-h) - 26px - env(safe-area-inset-top)));
@@ -471,7 +463,7 @@ body.chat-offen .chat-knopf { opacity: 0; transform: scale(.7); pointer-events: 
 .briefkasten-hinweis { display: block; margin-bottom: 4px; font-size: .72rem; color: var(--text-3); }
 .nachricht.wartend { opacity: .75; border-style: dashed; }
 
-/* Seitenanzeigen um die Wolke (HUD) – Laptop links/rechts, Handy als Leiste */
+/* Seitenanzeigen um das Agenten-Gehirn (HUD) – Laptop links/rechts, Handy als Leiste */
 .hud { position: fixed; z-index: 6; top: calc(var(--kopf-h) + 24px + env(safe-area-inset-top)); bottom: var(--unten);
   width: 262px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; pointer-events: none; transition: opacity .25s ease, transform .25s ease; }
 .hud-links { left: 16px; }
@@ -990,7 +982,7 @@ body[data-iw-thema="hell"] dialog.ab-blatt { --iw-fokus: #5b3fd6; }
 :is(.hud-kugel, .hud-leiste button, .hud-panel, .dock button, .icon-knopf, .pille, .gespraech-knopf, .mikro, .senden, .chat-knopf):focus-visible {
   outline: 3px solid var(--fokus, #c4b5fd); outline-offset: 2px; }
 
-/* ───────── Helle Darstellung der MO-Seite (Kopf, Gespräch, Eingabe, Dock, Seitenanzeigen) – die Wolke bleibt Weltraum ───────── */
+/* ───────── Helle Darstellung der MO-Seite (Kopf, Gespräch, Eingabe, Dock, Seitenanzeigen) – Gehirn und Weltraum bleiben dunkel ───────── */
 body[data-thema="hell"] :is(.kopf, .chat, .eingabe-dock, .dock, .hud-panel, .chat-knopf, .agent-karte, .toast, .hud-leiste button) {
   --text: #151821; --text-2: #3c4351; --text-3: #576070; --kante: rgba(21, 24, 33, .16); --kante-hell: rgba(21, 24, 33, .3);
   --glas-hell: rgba(21, 24, 33, .05); --akzent: #151821; --akzent-dunkel: #ffffff; --jarvis: #6d28d9; --ok: #15803d; --warn: #a16207; --fehler: #be123c; --fokus: #5b3fd6;
@@ -1087,7 +1079,7 @@ body[data-iw-thema="hell"] .schublade .reiter, body[data-iw-thema="hell"] .schub
    Eigene Farben (nur hier): Hälften brain-links (Petrol) / -rechts (Terrakotta) / -mitte (Schiefergrau: MO, Mittelspalt,
    Mischbereiche), Furchen furche-*, Punkte punkt-* (im hellen Thema dunklere Töne derselben Farbe, damit die Punkte
    auf der getönten Hälfte ≥ 3:1 erreichen), Leuchten glow-*. Keine Signalfarben des Boards. */
-.tm, #ghBlatt {
+.tm, #ghBlatt, .buehne {
   --brain-links: #238c8e; --brain-rechts: #d2693a; --brain-mitte: #7c8596; --brain-linie: #5e6778;
   --furche-links: #5fc4c6; --furche-rechts: #f0956a; --gh-grund: #0d0f14;
   --punkt-links: #238c8e; --punkt-rechts: #d2693a; --punkt-mitte: #8a93a5;
@@ -1106,7 +1098,7 @@ body[data-iw-thema="hell"] .schublade .tm, body[data-iw-thema="hell"] #ghBlatt {
   .tm .tm-zahl { height: 64px; padding: 6px 8px; gap: 6px; }
   .tm .tm-zahl b { font-size: 20px; }
 }
-/* Team-Seite: Schublade über die volle Breite (das Gehirn ersetzt die Wolke); mit offenem Chat rückt sie nach links */
+/* Team-Seite: Schublade über die volle Breite (Gehirn mit Panel); mit offenem Chat rückt sie nach links */
 @media (min-width: 861px) {
   body[data-ansicht="sitzungen"] .schublade { width: auto; right: 16px; }
   body.chat-offen[data-ansicht="sitzungen"] .schublade { right: calc(min(420px, calc(100vw - 32px)) + 28px); }
@@ -1223,6 +1215,24 @@ body[data-iw-thema="hell"] dialog.gh-blatt { --iw-fokus: #5b3fd6; --tm-ok: #1580
   .gh-ziel.aktiv .gh-punkt, .gh-agent-zeile.aktiv .gh-agent-punkt { animation: none; }
   .gh-punkt { transition: none; }
 }
+
+/* MO-Startseite: Agenten-Gehirn als Bühne (web/buehne.js) – immer dunkel auf dem Weltraum, mittig im freien Platz.
+   MO im Mittelspalt: violetter Ring, wenn er spricht (Impulse im Sprechrhythmus), heller Ring, wenn er zuhört. */
+.buehne { position: fixed; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--text); --gh-grund: #07080d; }
+body:has(#schublade:not([hidden])) .buehne { visibility: hidden; }
+.gh-buehne { align-items: center; gap: 4px; }
+.gh-buehne .gh-flaeche { margin: 0 auto; }
+.gh-buehne-kopf { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; font-size: 12px; line-height: 18px; color: var(--text-2); text-shadow: 0 0 3px #05060a; }
+.gh-buehne-kopf b { font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--text-2); }
+.buehne .gh-mo { box-shadow: 0 0 0 3px var(--gh-grund), 0 0 0 5px var(--brain-mitte), 0 0 22px rgba(167, 139, 250, .25); transition: box-shadow .2s ease, transform .2s ease; }
+.buehne .gh-mo.hoert { box-shadow: 0 0 0 3px var(--gh-grund), 0 0 0 6px #e5e7eb, 0 0 26px rgba(229, 231, 235, .45); }
+.buehne .gh-mo.spricht { box-shadow: 0 0 0 3px var(--gh-grund), 0 0 0 6px var(--jarvis, #a78bfa), 0 0 30px rgba(167, 139, 250, .6); animation: buehne-spricht 1.6s ease-in-out infinite; }
+.buehne .gh-mo.impuls { transform: scale(1.08); }
+@keyframes buehne-spricht { 50% { box-shadow: 0 0 0 3px var(--gh-grund), 0 0 0 8px var(--jarvis, #a78bfa), 0 0 40px rgba(167, 139, 250, .75); } }
+.buehne-hinweis { display: grid; justify-items: center; gap: 14px; text-align: center; color: var(--text-2); font-size: 14px; }
+.buehne-hinweis p { margin: 0; max-width: 30ch; }
+.buehne-mo { position: static; width: 64px; height: 64px; }
+@media (prefers-reduced-motion: reduce) { .buehne .gh-mo.spricht { animation: none; } .buehne .gh-mo.impuls { transform: none; } }
 
 /* ───────── Weltkugel (web/weltkugel.js): Vollbild-Ebene mit Legende, Zoom, Meldungskarte und Liste ───────── */
 .wk-ebene { --wk-grund: #050913; --wk-text: #f3f5f8; --wk-text-2: #c3cad6; --wk-flaeche: rgba(16, 20, 30, .92); --wk-kante: rgba(255, 255, 255, .16); --wk-fokus: #c4b5fd; --wk-link: #93c5fd;

@@ -13,16 +13,11 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">
-    { "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-    } }
-  </script>
 </head>
 <body>
   <div class="weltraum" aria-hidden="true"></div>
-  <canvas id="wolke" aria-label="MO und seine Agenten als Weltraumwolke. Mausrad oder zwei Finger zum Zoomen, Partikel antippen für Details."></canvas>
+  <!-- MO-Startseite: das Agenten-Gehirn (web/buehne.js + web/gehirn.js) im freien Platz zwischen Kopf, Seitenanzeigen und Eingabe -->
+  <div class="buehne" id="buehne"></div>
 
   <header class="kopf glas">
     <div class="marke">
@@ -41,7 +36,7 @@
 
   <div class="banner" id="banner" hidden></div>
 
-  <!-- Seitenanzeigen um die Wolke (Laptop: links/rechts, Handy: Leiste unter dem Kopf) -->
+  <!-- Seitenanzeigen um das Agenten-Gehirn (Laptop: links/rechts, Handy: Leiste unter dem Kopf) -->
   <aside class="hud hud-links" id="hudLinks" aria-label="Lage"></aside>
   <aside class="hud hud-rechts" id="hudRechts" aria-label="Team und System"></aside>
   <nav class="hud-leiste" id="hudLeiste" aria-label="Kurzüberblick"></nav>
@@ -94,7 +89,7 @@
     </form>
   </div>
 
-  <!-- Handy: der Chat ist eingeklappt, damit die Wolke Platz hat; dieser Knopf klappt ihn auf -->
+  <!-- Handy: der Chat ist eingeklappt, damit das Agenten-Gehirn Platz hat; dieser Knopf klappt ihn auf -->
   <button type="button" class="chat-knopf glas" id="chatKnopf" aria-controls="chat" aria-expanded="false" aria-label="Chat mit MO öffnen"><span>✦</span><em class="zaehler" id="chatZaehler" hidden></em></button>
 
   <nav class="dock glas" id="dock" aria-label="Bereiche">
@@ -148,6 +143,6 @@
   <script src="aufgabenboard.js"></script>
   <script src="weltkugel.js"></script>
   <script src="hud.js"></script>
-  <script type="module" src="wolke.js"></script>
+  <script src="buehne.js"></script>
 </body>
 </html>
