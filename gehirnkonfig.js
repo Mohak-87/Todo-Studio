@@ -8,7 +8,7 @@
   const GehirnKonfig = {
     links: ['finanzen', 'preise', 'buchhaltung', 'daten', 'recht', 'foerderung', 'haushalt', 'entwicklung', 'software', 'seo', 'ads', 'organisation', 'einkauf', 'vertrieb'],
     rechts: ['kreativ', 'branding', 'design', 'content', 'instagram', 'tiktok', 'youtube', 'linkedin', 'newsletter', 'video-foto', 'musik', 'events', 'workshops', 'fashion', 'pr'],
-    // Mischbereiche: nah an MO (Radius 120–160 im Gehirn), auf der Seite ihrer Liste
+    // Mischbereiche: schiefergrau, am nächsten an MO, auf der Seite ihrer Liste
     mischLinks: ['mentoring', 'hr', 'service', 'persoenlich', 'ecommerce'],
     mischRechts: ['marketing', 'community', 'sponsoring', 'kuenstler', 'tanzschule', 'gastro'],
     haelften: {
@@ -25,6 +25,18 @@
       events: 'Events', workshops: 'Workshops', fashion: 'Fashion', pr: 'PR & Presse',
       mentoring: 'Mentoring', hr: 'HR & Team', service: 'Service', persoenlich: 'Persönlich', ecommerce: 'E-Commerce',
       marketing: 'Marketing', community: 'Community', sponsoring: 'Sponsoring', kuenstler: 'Künstler', tanzschule: 'Tanzschule', gastro: 'Gastro'
+    },
+    // `handy`: ganz kurze Beschriftung am Handy (dort ist das Gehirn nur so breit wie der Bildschirm; höchstens etwa
+    // 6–7 Zeichen). Fehlt ein Eintrag, wird `kurz` passend gekürzt.
+    handy: {
+      finanzen: 'Finanz', preise: 'Preise', buchhaltung: 'Buchh.', daten: 'Daten', recht: 'Recht', foerderung: 'Förder.',
+      haushalt: 'Haush.', entwicklung: 'Entw.', software: 'Softw.', seo: 'SEO', ads: 'Ads', organisation: 'Orga',
+      einkauf: 'Einkauf', vertrieb: 'Vertrieb',
+      kreativ: 'Kreativ', branding: 'Brand', design: 'Design', content: 'Content', instagram: 'Insta', tiktok: 'TikTok',
+      youtube: 'YouTube', linkedin: 'LinkedIn', newsletter: 'News', 'video-foto': 'Video', musik: 'Musik',
+      events: 'Events', workshops: 'Kurse', fashion: 'Mode', pr: 'PR',
+      mentoring: 'Mentor', hr: 'HR', service: 'Service', persoenlich: 'Privat', ecommerce: 'Shop',
+      marketing: 'Mktg.', community: 'Commu.', sponsoring: 'Sponsor', kuenstler: 'Kunst', tanzschule: 'Tanz', gastro: 'Gastro'
     }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GehirnKonfig;
