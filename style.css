@@ -369,7 +369,8 @@ dialog::backdrop { background: rgba(4, 3, 10, .6); }
 
 /* Arbeit: Reiter, Suche, Bereiche, Ergebnisse */
 .reiter { display: flex; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 14px; background: rgba(255, 255, 255, .05); border: 1px solid var(--kante); }
-.reiter button { flex: 1; border: 0; background: none; color: var(--text-2); font-size: .82rem; padding: 7px 4px; border-radius: 10px; }
+.reiter button { flex: 1 1 0; min-width: 0; border: 0; background: none; color: var(--text-2); font-size: .82rem; padding: 7px 4px; border-radius: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 359px) { .reiter button { font-size: .76rem; padding: 7px 2px; } }   /* 320 px: alle vier Reiter passen */
 .reiter button.aktiv { background: rgba(255, 255, 255, .14); color: var(--text); font-weight: 600; }
 .suche { width: 100%; height: 42px; border-radius: 12px; border: 1px solid var(--kante); background: rgba(0, 0, 0, .3); color: var(--text); padding: 0 14px; font-size: 16px; margin-bottom: 12px; }
 .suche:focus { outline: none; border-color: var(--kante-hell); }
@@ -1230,6 +1231,61 @@ body:has(#schublade:not([hidden])) .buehne { visibility: hidden; }
 .buehne-hinweis p { margin: 0; max-width: 30ch; }
 .buehne-mo { position: static; width: 64px; height: 64px; }
 @media (prefers-reduced-motion: reduce) { .buehne .gh-mo.spricht { animation: none; } .buehne .gh-mo.impuls { transform: none; } }
+
+/* ───────── 3D-Agenten-Wolke (web/wolke3d.js, Three.js lokal) – Team-Seite und MO-Startseite ─────────
+   Die Wolke selbst ist WebGL; darüber nur Namen (immer zum Betrachter gewandt), Ringe aktiver Haufen, der MO-Kern als
+   Bild und der Fokusring. Bedienbar ist alles über die unsichtbare Liste .gh3-liste (Tab, Enter, Esc) und per Tipp. */
+.gh3-zeile { display: flex; gap: 16px; align-items: flex-start; justify-content: center; }
+.gh3-flaeche { flex: none; margin: 4px auto 0; }
+.gh3-zeile > .gh3-flaeche { margin: 0; }
+.gh3-halter { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 14px; }
+.gh3 { position: absolute; inset: 0; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  --gh3-name: #e6e9f2; --gh3-namegrund: rgba(5, 6, 10, .64); --gh3-ring: var(--text); --gh3-fokus: #c4b5fd; --gh3-fokus-rand: #05060a; }
+.gh3:active { cursor: grabbing; }
+body[data-iw-thema="hell"] .schublade .gh3 { --gh3-name: #1c2230; --gh3-namegrund: rgba(242, 243, 246, .8); --gh3-ring: #151821; --gh3-fokus: #5b3fd6; --gh3-fokus-rand: #ffffff; }
+.gh3-canvas { position: absolute; left: 0; top: 0; display: block; }
+.gh3-ebene { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.gh3-name { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px; border-radius: 8px; white-space: nowrap;
+  font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .04em; color: var(--gh3-name); background: var(--gh3-namegrund);
+  opacity: 0; visibility: hidden; transition: opacity .15s ease, visibility 0s linear .15s; will-change: transform; }
+.gh3-name.an { opacity: 1; visibility: visible; transition: opacity .15s ease; }
+.gh3-name.aktiv { font-weight: 700; }
+.gh3-name.schwebt .gh3-text { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.gh3-name[data-seite="links"] { --gh-glow: var(--glow-links); } .gh3-name[data-seite="rechts"] { --gh-glow: var(--glow-rechts); } .gh3-name[data-seite="mitte"] { --gh-glow: var(--glow-mitte); }
+.gh3-zahl { min-width: 18px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--gh-glow); color: var(--gh-glow-text); font-size: 12px; line-height: 16px; font-weight: 700; text-align: center; letter-spacing: 0; }
+/* Ring um aktive Haufen: Form statt nur Farbe – auch bei „Bewegung reduzieren“ */
+.gh3-ring { position: absolute; left: 0; top: 0; border-radius: 50%; border: 2px solid var(--gh3-ring); box-shadow: 0 0 10px 1px color-mix(in srgb, var(--gh3-ring) 35%, transparent); }
+.gh3-ring[hidden] { display: none; }
+.gh3-fokus { position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px solid var(--gh3-fokus); box-shadow: 0 0 0 2px var(--gh3-fokus-rand), inset 0 0 0 2px var(--gh3-fokus-rand); pointer-events: none; }
+.gh3-fokus[hidden] { display: none; }
+.gh3-mo { left: 0; top: 0; width: 36px; height: 36px; font-size: 11px; z-index: 1; }
+.gh3-mo[hidden] { display: none; }
+.gh3-mo::before, .gh3-mo::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid rgba(201, 168, 255, .9); opacity: 0; pointer-events: none; }
+.gh3-mo.spricht::before { animation: gh3-ring 1.4s ease-out infinite; } .gh3-mo.spricht::after { animation: gh3-ring 1.4s ease-out .7s infinite; }
+@keyframes gh3-ring { from { transform: scale(1); opacity: .9; } to { transform: scale(2.8); opacity: 0; } }
+body[data-iw-thema="hell"] .schublade .gh3-mo { background: radial-gradient(circle at 50% 46%, #ffffff 0 40%, #ece2ff 70%, #c9b5fb 100%); box-shadow: 0 0 0 2px #5b2bb5, 0 0 14px 4px rgba(91, 43, 181, .35); }
+/* unsichtbare Liste aller Bereiche (Tastatur, Bildschirmleser) – den Fokus zeigt der Ring in der Wolke */
+.gh3-liste { position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: 0; padding: 0; list-style: none; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gh3-liste .gh-ziel { position: static; pointer-events: auto; }
+.gh-leg-bedienung { color: var(--text-2); }
+/* „Aktiv jetzt“ neben der Wolke (Team-Seite ab 1024 px, wenn Platz bleibt) */
+.gh3-aktiv { flex: none; align-self: stretch; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--kante); border-radius: 16px; padding: 12px; background: var(--tm-flaeche); overflow-y: auto; }
+.gh3-aktiv h4 { margin: 0; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-2); }
+.gh3-aktiv ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.gh3-aktiv-knopf { width: 100%; min-height: 44px; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 12px;
+  border: 1px solid transparent; background: none; color: var(--text); font-size: 14px; text-align: left; }
+.gh3-aktiv-knopf:hover { background: var(--glas-hell); border-color: var(--kante); }
+.gh3-aktiv-knopf:focus-visible { outline: 3px solid var(--iw-fokus, #c4b5fd); outline-offset: 2px; }
+.gh3-aktiv-knopf i { width: 12px; height: 12px; border-radius: 50%; background: var(--gh-glow); box-shadow: 0 0 0 2px var(--gh-grund), 0 0 0 4px var(--gh-glow); }
+.gh3-aktiv-knopf[data-seite="links"] { --gh-glow: var(--glow-links); } .gh3-aktiv-knopf[data-seite="rechts"] { --gh-glow: var(--glow-rechts); } .gh3-aktiv-knopf[data-seite="mitte"] { --gh-glow: var(--glow-mitte); }
+.gh3-aktiv-knopf span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh3-aktiv-knopf b { min-width: 22px; height: 22px; border-radius: 11px; background: var(--gh-glow); color: var(--gh-glow-text); font-size: 12px; line-height: 22px; text-align: center; }
+.gh3-team { margin: 4px 0 0; font-size: 13px; color: var(--text-2); }
+.gh-buehne.gh3-gehirn { width: 100%; height: 100%; justify-content: flex-start; }
+@media (prefers-reduced-motion: reduce) {
+  .gh3-mo.spricht::before { animation: none; opacity: .8; transform: scale(1.5); } .gh3-mo.spricht::after { animation: none; }
+  .gh3-name, .gh3-name.an { transition: none; }
+}
 
 /* ───────── Weltkugel (web/weltkugel.js): Vollbild-Ebene mit Legende, Zoom, Meldungskarte und Liste ───────── */
 .wk-ebene { --wk-grund: #050913; --wk-text: #f3f5f8; --wk-text-2: #c3cad6; --wk-flaeche: rgba(16, 20, 30, .92); --wk-kante: rgba(255, 255, 255, .16); --wk-fokus: #c4b5fd; --wk-link: #93c5fd;

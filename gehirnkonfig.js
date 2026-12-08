@@ -27,6 +27,20 @@
       mentoring: 'Mentoring', hr: 'HR & Team', service: 'Service', persoenlich: 'Persönlich', ecommerce: 'E-Commerce',
       marketing: 'Marketing', community: 'Community', sponsoring: 'Sponsoring', kuenstler: 'Künstler', tanzschule: 'Tanzschule', gastro: 'Gastro'
     },
+    // `lappen`: wo der Sternhaufen in der 3D-Wolke (web/wolke3d.js) innerhalb seiner Hälfte liegt – nach dem, was der
+    // Hirnlappen tut: stirn = Planen und Entscheiden, scheitel = Rechnen und Zahlen, schlaefe = Sprache und
+    // Kommunikation (auch Hören/Musik), hinterhaupt = Sehen und Gestalten, kleinhirn = Abläufe. Mischbereiche liegen
+    // trotzdem nahe MO; ihr Lappen gibt nur die Richtung an. Die Hälfte bestimmen immer die Listen oben.
+    lappen: {
+      organisation: 'stirn', recht: 'stirn', foerderung: 'stirn', finanzen: 'scheitel', preise: 'scheitel', daten: 'scheitel',
+      haushalt: 'scheitel', vertrieb: 'schlaefe', seo: 'schlaefe', ads: 'schlaefe', entwicklung: 'hinterhaupt', software: 'hinterhaupt',
+      buchhaltung: 'kleinhirn', einkauf: 'kleinhirn',
+      kreativ: 'stirn', events: 'stirn', workshops: 'stirn', content: 'schlaefe', instagram: 'schlaefe', tiktok: 'schlaefe',
+      linkedin: 'schlaefe', newsletter: 'schlaefe', pr: 'schlaefe', musik: 'schlaefe', branding: 'hinterhaupt', design: 'hinterhaupt',
+      'video-foto': 'hinterhaupt', youtube: 'hinterhaupt', fashion: 'hinterhaupt',
+      mentoring: 'stirn', hr: 'stirn', service: 'schlaefe', persoenlich: 'stirn', ecommerce: 'scheitel',
+      marketing: 'schlaefe', community: 'schlaefe', sponsoring: 'stirn', kuenstler: 'hinterhaupt', tanzschule: 'kleinhirn', gastro: 'kleinhirn'
+    },
     // `handy`: ganz kurze Beschriftung am Handy (dort ist das Gehirn nur so breit wie der Bildschirm; höchstens etwa
     // 6–7 Zeichen). Fehlt ein Eintrag, wird `kurz` passend gekürzt.
     handy: {

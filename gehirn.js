@@ -65,6 +65,19 @@ const Gehirn = (() => {
     return { modus, breit, panel, spalte, breite, hoehe, vw: innerWidth, schluessel, rand: modus === 'handy' && inhalt ? parseFloat(getComputedStyle(inhalt).paddingLeft) || 0 : 0 };
   }
   let korrektur = { schluessel: '', hoehe: 0 };
+  /** Größe der 3D-Wolke auf der Team-Seite: Handy volle Breite, Tablet volle Breite, Laptop 560–720 px plus „Aktiv jetzt“ */
+  function geo3d(geo) {
+    if (geo.modus === 'handy') { const w = geo.breite; return { w, h: Math.round(Math.min(w * 1.1, innerHeight * 0.66)), rand: geo.rand, liste: 0 }; }
+    const frei = Math.max(360, geo.hoehe || 480);
+    if (geo.modus === 'tablet') { const w = geo.spalte; return { w, h: Math.round(Math.min(frei, w * 0.92)), rand: 0, liste: 0 }; }
+    // Laptop: so hoch wie möglich, Breite passend zur Höhe (560–720 px); bleibt daneben Platz, kommt „Aktiv jetzt“ dazu
+    const sp = geo.spalte;
+    const h = Math.round(Math.min(frei, 720));
+    let w = Math.max(Math.min(560, sp), Math.min(720, sp, Math.round(h * 1.3))), liste = 0;
+    if (sp - w - 16 >= 200) liste = Math.min(420, sp - w - 16);
+    else if (sp >= 560 + 16 + 200) { liste = 200; w = sp - 16 - 200; }
+    return { w, h, rand: 0, liste };
+  }
   /** Passt das Gehirn (Tablet/Laptop) ganz in die sichtbare Höhe seiner Spalte? Sonst einmal mit gemessener Höhe neu. */
   function passtPruefen() {
     const f = document.querySelector('.gh-flaeche[data-ort="team"]');
@@ -87,10 +100,58 @@ const Gehirn = (() => {
   }
 
   function bereich(id) { return z.daten && z.daten.bereiche.find((b) => b.id === id); }
+  const nameVon = (b) => String((K && K.kurz && K.kurz[b.id]) || b.name || b.id).replace(/\u00ad/g, '');
+  /** „34 Bereiche · 3 aktiv: Finanzen, Preise, Events“ – der Zustand steht immer auch als Text da */
+  function zusammenText(daten, mitTeams) {
+    const aktiv = daten.bereiche.filter((b) => b.aktiv > 0);
+    const namen = aktiv.slice(0, 5).map(nameVon).join(', ') + (aktiv.length > 5 ? ` und ${aktiv.length - 5} weitere` : '');
+    const ueberBeide = daten.teams.filter((t) => t.ueberBeide).length;
+    return `${daten.bereiche.length} Bereiche · ${aktiv.length ? `${aktiv.length} aktiv: ${namen}` : 'gerade alle ruhig'}${mitTeams && ueberBeide ? ` · ${ueberBeide} ${ueberBeide === 1 ? 'Team arbeitet' : 'Teams arbeiten'} über beide Hälften` : ''}`;
+  }
+  const dreiD = () => !!(window.Wolke3D && Wolke3D.verfuegbar());
+  const LAPPEN_REIHE = ['stirn', 'scheitel', 'schlaefe', 'hinterhaupt', 'kleinhirn'];
+
+  /** 3D: unsichtbare, per Tastatur und Bildschirmleser bedienbare Liste aller Bereiche (Tab, Enter, Esc) */
+  function liste3dHtml(ort, modus) {
+    const lp = (K && K.lappen) || {};
+    const rang = (b) => (b.seite === 'links' ? 0 : 10) + (b.misch || b.offen ? 6 : Math.max(0, LAPPEN_REIHE.indexOf(lp[b.id])));
+    const liste = z.daten.bereiche.slice().sort((a, b) => rang(a) - rang(b) || nameVon(a).localeCompare(nameVon(b), 'de'));
+    return `<ul class="gh3-liste" aria-label="Alle Bereiche der Agenten-Wolke">${liste.map((b) => {
+      const aktiv = b.aktiv > 0, offen = z.auswahl === b.id;
+      const status = aktiv ? `${b.aktiv} ${b.aktiv === 1 ? 'Agent arbeitet' : 'Agenten arbeiten'} gerade` : 'ruhig';
+      const lage = lageText(b) + (lp[b.id] && !b.misch && !b.offen ? ', ' + ({ stirn: 'Stirn', scheitel: 'Scheitel', schlaefe: 'Schläfe', hinterhaupt: 'Hinterhaupt', kleinhirn: 'Kleinhirn' }[lp[b.id]] || '') : '');
+      return `<li><button type="button" class="gh-ziel${aktiv ? ' aktiv' : ''}${offen ? ' gewaehlt' : ''}" data-j="gh-wahl" data-id="${esc(b.id)}" data-bereich="${esc(b.id)}" data-seite="${b.seite}"${b.misch ? ' data-misch="1"' : ''}${b.offen ? ' data-offen="1"' : ''}
+        aria-label="${esc(`${b.name}, ${lage}, ${b.agenten.length} Agenten, ${status}`)}" ${modus === 'tablet' && ort === 'team' ? `aria-expanded="${offen}" aria-controls="ghListe"` : 'aria-haspopup="dialog"'}>${esc(nameVon(b))}</button></li>`;
+    }).join('')}</ul>`;
+  }
+  function flaeche3dHtml(ort, w, h, modus, rand = 0) {
+    const hell = ort === 'team' && document.body.dataset.iwThema === 'hell';
+    if (!Wolke3D.setze(ort, { bereiche: z.daten.bereiche, teams: z.daten.teams, hell, sperrSel: '#chatKnopf' })) return '';
+    return `<div class="gh-flaeche gh3-flaeche" data-ort="${ort}" data-art="3d" data-modus="${modus}" style="width:${w}px;height:${h}px${rand ? `;margin-left:${-rand}px;margin-right:${-rand}px` : ''}">
+        ${Wolke3D.halterHtml(ort, w, h)}${liste3dHtml(ort, modus)}
+      </div>`;
+  }
+  /** „Aktiv jetzt“ neben der Wolke (Team-Seite, wenn Platz bleibt) – mit der Wolke verknüpft */
+  function aktivListeHtml(breite) {
+    const aktiv = z.daten.bereiche.filter((b) => b.aktiv > 0).sort((a, b) => b.aktiv - a.aktiv);
+    return `<aside class="gh3-aktiv" style="width:${breite}px" aria-labelledby="ghAktivTitel"><h4 id="ghAktivTitel">Aktiv jetzt</h4>
+      ${aktiv.length ? `<ul>${aktiv.map((b) => `<li><button type="button" class="gh3-aktiv-knopf" data-j="gh-wahl" data-id="${esc(b.id)}" data-seite="${b.misch || b.offen ? 'mitte' : b.seite}" aria-haspopup="dialog"
+          aria-label="${esc(`${b.name}: ${b.aktiv} ${b.aktiv === 1 ? 'Agent arbeitet' : 'Agenten arbeiten'} – Agenten zeigen`)}"><i aria-hidden="true"></i><span>${esc(nameVon(b))}</span><b>${b.aktiv}</b></button></li>`).join('')}</ul>`
+        : '<p class="gh-hinweis">Gerade arbeitet niemand. Sobald MO einen Auftrag verteilt, leuchten die Bereiche hier und in der Wolke auf.</p>'}
+      ${z.daten.teams.filter((t) => t.ueberBeide).map((t) => `<p class="gh3-team">Team über beide Hälften${t.titel ? ': ' + esc(t.titel) : ''} – die Brücke leuchtet.</p>`).join('')}
+    </aside>`;
+  }
+  // Hover/Fokus in „Aktiv jetzt“ hebt den Haufen in der Wolke hervor
+  for (const art of ['pointerover', 'focusin']) document.addEventListener(art, (ev) => { const k = ev.target.closest && ev.target.closest('.gh3-aktiv-knopf'); if (k && window.Wolke3D) Wolke3D.hervorheben('team', k.dataset.id); });
+  for (const art of ['pointerout', 'focusout']) document.addEventListener(art, (ev) => { const k = ev.target.closest && ev.target.closest('.gh3-aktiv-knopf'); if (k && window.Wolke3D) Wolke3D.hervorheben('team', ''); });
+  // Fällt 3D aus (kein WebGL, Kontext verloren, Fehler): sofort die 2D-Wolke zeichnen
+  window.addEventListener('wolke3d:fehler', () => {
+    if (window.Buehne) Buehne.zeichnen();
+    if (window.Studio && Studio.z && Studio.z.ansicht === 'sitzungen' && Studio.zeichnen) Studio.zeichnen();
+  });
 
   // ---------- Hilfslinien über der Wolke: blasser Umriss (nur Hilfe) und Teams über beide Hälften ----------
   function svgHtml(a, teams) {
-    const P = G.svgPfade();
     const r1 = (v) => Math.round(v * 10) / 10;
     const linien = [];
     for (const t of teams.filter((x) => x.ueberBeide)) {
@@ -101,10 +162,9 @@ const Gehirn = (() => {
         linien.push(`<path class="gh-teamlinie s-${b.seite}" data-team="${esc(t.id)}" d="M${r1(k.px)} ${r1(k.py)} L${r1(a.mo.x)} ${r1(a.mo.y)}"/>`);
       }
     }
-    return `<svg class="gh-svg" viewBox="0 0 ${G.VB.b} ${G.VB.h}" style="left:${a.gehirn.x}px;width:${a.gehirn.b}px;height:${a.gehirn.h}px" aria-hidden="true" focusable="false">
-      <path class="gh-lappen s-links" d="${P.links}" vector-effect="non-scaling-stroke"/>
-      <path class="gh-lappen s-rechts" d="${P.rechts}" vector-effect="non-scaling-stroke"/>
-    </svg>
+    // Kein Umriss und keine Trennlinie mehr (12/2026): die Form entsteht allein aus der Wolke. Das leere SVG bleibt als
+    // Bezugsrahmen der Gehirnfläche (viewBox 0 0 1000 1230) für Prüfungen.
+    return `<svg class="gh-svg" viewBox="0 0 ${G.VB.b} ${G.VB.h}" style="left:${a.gehirn.x}px;width:${a.gehirn.b}px;height:${a.gehirn.h}px" aria-hidden="true" focusable="false"></svg>
     <svg class="gh-linien" viewBox="0 0 ${a.breite} ${a.hoehe}" aria-hidden="true" focusable="false">${linien.join('')}</svg>`;
   }
 
@@ -190,19 +250,32 @@ const Gehirn = (() => {
     z.daten = G.aufbereiten(katalog, zustand, K);
     if (z.auswahl && !bereich(z.auswahl)) { z.auswahl = ''; z.agent = ''; }
     const geo = z.geo = geometrie();
-    const a = z.anordnung = anordnenGemerkt(z.daten.bereiche, { modus: geo.modus, breite: geo.breite, hoehe: geo.hoehe, maxBreite: geo.breite });
     schwebt = null;
     const aktiv = z.daten.bereiche.filter((b) => b.aktiv).length;
-    const ueberBeide = z.daten.teams.filter((t) => t.ueberBeide).length;
-    const zusammen = `${z.daten.bereiche.length} Bereiche · ${aktiv ? `${aktiv} aktiv` : 'gerade alle ruhig'}${ueberBeide ? ` · ${ueberBeide} ${ueberBeide === 1 ? 'Team arbeitet' : 'Teams arbeiten'} über beide Hälften` : ''}`;
-    const gehirn = `<div class="gh" role="region" data-modus="${geo.modus}" aria-labelledby="ghTitel">
-      <div class="gh-zeile"><header class="gh-kopf"><h3 id="ghTitel">Agenten-Wolke</h3><p class="gh-zusammen" aria-live="polite">${esc(zusammen)}</p></header>
-      <p class="gh-legende"><span class="gh-leg s-links"><i aria-hidden="true"></i>Links: Rechnen, Logik, Struktur</span><span class="gh-leg s-rechts"><i aria-hidden="true"></i>Rechts: Kreatives, Gestalten</span><span class="gh-leg s-mitte"><i aria-hidden="true"></i>Mitte: MO und Mischbereiche</span><span class="gh-leg gh-leg-aktiv"><i aria-hidden="true"></i>Ring: arbeitet gerade</span></p></div>
+    const zusammen = zusammenText(z.daten, true);
+    const kopfHtml = (id, bedienung) => `<div class="gh-zeile"><header class="gh-kopf"><h3 id="${id}">Agenten-Wolke</h3><p class="gh-zusammen" aria-live="polite">${esc(zusammen)}</p></header>
+      <p class="gh-legende"><span class="gh-leg s-links"><i aria-hidden="true"></i>Links: Rechnen, Logik, Struktur</span><span class="gh-leg s-rechts"><i aria-hidden="true"></i>Rechts: Kreatives, Gestalten</span><span class="gh-leg s-mitte"><i aria-hidden="true"></i>Mitte: MO und Mischbereiche</span><span class="gh-leg gh-leg-aktiv"><i aria-hidden="true"></i>Ring: arbeitet gerade</span>${bedienung ? '<span class="gh-leg gh-leg-bedienung">Ziehen dreht · Mausrad/zwei Finger zoomen · Doppeltipp: zurück</span>' : ''}</p></div>`;
+    let gehirn = '';
+    if (dreiD()) {
+      // 3D: die Wolke nutzt die Fläche (Laptop 560–720 px breit), daneben „Aktiv jetzt“, wenn Platz bleibt
+      z.anordnung = null;
+      const g3 = geo3d(geo);
+      const f = flaeche3dHtml('team', g3.w, g3.h, geo.modus, g3.rand);
+      if (f) {
+        geo.dreiD = true; geo.hoehe3d = g3.h;
+        gehirn = `<div class="gh gh3-gehirn" role="region" data-modus="${geo.modus}" aria-labelledby="ghTitel">${kopfHtml('ghTitel', true)}
+          ${g3.liste ? `<div class="gh3-zeile">${f}${aktivListeHtml(g3.liste)}</div>` : f}</div>`;
+      }
+    }
+    if (!gehirn) {
+      const a = z.anordnung = anordnenGemerkt(z.daten.bereiche, { modus: geo.modus, breite: geo.breite, hoehe: geo.hoehe, maxBreite: geo.breite });
+      gehirn = `<div class="gh" role="region" data-modus="${geo.modus}" aria-labelledby="ghTitel">${kopfHtml('ghTitel', false)}
       ${flaecheHtml(a, 'team', aktiv, geo.rand)}
     </div>`;
+    }
     blattAuffrischen();
     requestAnimationFrame(passtPruefen);
-    return { gehirn, detail: z.auswahl && !blattModus(geo) ? detailHtml(true) : '', geo, anordnung: a };
+    return { gehirn, detail: z.auswahl && !blattModus(geo) ? detailHtml(true) : '', geo, anordnung: z.anordnung };
   }
 
   function flaecheHtml(a, ort, aktiv, rand = 0) {
@@ -224,6 +297,22 @@ const Gehirn = (() => {
     z.daten = G.aufbereiten(katalog, zustand, K);
     if (z.auswahl && !bereich(z.auswahl)) { z.auswahl = ''; z.agent = ''; }
     const modus = breite < 600 ? 'handy' : innerWidth < 1024 ? 'tablet' : 'laptop';
+    if (dreiD()) {
+      // 3D: die Wolke füllt den ganzen freien Platz (jede Form passt, die Kamera passt das Gehirn ein) – nie rollen
+      const zusammen = zusammenText(z.daten, false);
+      const kopf = mass(zusammen, 12) + 130 > breite ? 40 : 22;
+      const h = Math.max(200, Math.floor(hoehe - kopf - 4));
+      const f = flaeche3dHtml('buehne', Math.floor(breite), h, modus);
+      if (f) {
+        buehne.anordnung = null;
+        buehne.geo = { modus, breite, hoehe, rollt: false, dreiD: true };
+        blattAuffrischen();
+        return `<div class="gh gh-buehne gh3-gehirn" role="region" data-modus="${modus}" aria-labelledby="ghBuehneTitel">
+      <p class="gh-buehne-kopf"><b id="ghBuehneTitel">Agenten-Wolke</b><span aria-live="polite">${esc(zusammen)}</span></p>
+      ${f}
+    </div>`;
+      }
+    }
     const kopf = 26;
     const h = Math.max(200, hoehe - kopf);
     // Handy: Wolke so breit, dass sie auch in der Höhe ganz passt (Breite · 1,23 ≤ Höhe). Reicht die Höhe dafür nicht
@@ -238,7 +327,7 @@ const Gehirn = (() => {
     buehne.anordnung = a;
     buehne.geo = { modus, breite, hoehe, rollt };
     const aktiv = z.daten.bereiche.filter((b) => b.aktiv).length;
-    const zusammen = `${z.daten.bereiche.length} Bereiche · ${aktiv ? `${aktiv} aktiv` : 'gerade alle ruhig'}`;
+    const zusammen = zusammenText(z.daten, false);
     blattAuffrischen();
     return `<div class="gh gh-buehne" role="region" data-modus="${modus}"${rollt ? ' data-rollt="1"' : ''} aria-labelledby="ghBuehneTitel">
       <p class="gh-buehne-kopf"><b id="ghBuehneTitel">Agenten-Wolke</b><span>${esc(zusammen)}</span></p>

@@ -1,4 +1,4 @@
-/* Todo Studio – Bühne der MO-Startseite: die Agenten-Wolke in Gehirnform (Knöpfe web/gehirn.js, Wolke web/wolke.js)
+/* Todo Studio – Bühne der MO-Startseite: die Agenten-Wolke in Gehirnform (web/gehirn.js; 3D web/wolke3d.js, ohne WebGL web/wolke.js)
    im freien Platz zwischen Kopf, Seitenanzeigen, Chat und Eingabe – am Handy in voller Bildschirmbreite. MO ist der
    helle Kern im Mittelspalt und zeigt, ob er spricht (Ringe) oder zuhört (hellerer Halo).
    Daten: Jarvis.katalog (ohne Zentrale der mitgelieferte Katalog) und Jarvis.zustand. Gezeichnet wird nur, wenn sich
@@ -20,7 +20,8 @@ const Buehne = (() => {
 
   /** Freier Platz (px): unter Kopf bzw. Kurzleiste, über der Eingabe, zwischen den Seitenanzeigen und dem Chat (Laptop) */
   function platz() {
-    const W = innerWidth, H = innerHeight;
+    // sichtbare Bildschirmhöhe (wie 100dvh): am Handy ändert sie sich mit der Adressleiste
+    const W = innerWidth, H = Math.round(window.visualViewport ? Math.min(innerHeight, visualViewport.height) : innerHeight);
     const kopf = sichtbar(document.querySelector('.kopf'));
     const leiste = sichtbar(document.getElementById('hudLeiste'));
     const banner = sichtbar(document.getElementById('banner'));
@@ -81,6 +82,7 @@ const Buehne = (() => {
   let wartet = 0;
   const spaeter = () => { cancelAnimationFrame(wartet); wartet = requestAnimationFrame(zeichnen); };
   addEventListener('resize', spaeter);
+  if (window.visualViewport) visualViewport.addEventListener('resize', spaeter);
   addEventListener('studio-layout', () => { spaeter(); setTimeout(spaeter, 320); });   // nach der Chat-Animation nachmessen
   document.addEventListener('studio:daten', spaeter);
   // Seitenanzeigen, Kurzleiste, Eingabe und Chat ändern ihre Größe auch ohne Fenster-Ereignis (Inhalte, Tastatur)

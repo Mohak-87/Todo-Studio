@@ -257,7 +257,8 @@
     const bereiche = ((katalog && katalog.bereiche) || []).map((b) => {
       const s = seite(b.id, K);
       const agenten = (b.agenten || []).map((a) => ({ id: a.id, name: a.name, aufgabe: a.aufgabe || '', liefert: a.liefert || '', leitung: !!a.leitung,
-        status: st.get(a.id) || 'bereit', unter: (a.unter || []).length, unterAktiv: (a.unter || []).filter((u) => st.get(u.id) === 'arbeitet').length }));
+        status: st.get(a.id) || 'bereit', unter: (a.unter || []).length, unterAktiv: (a.unter || []).filter((u) => st.get(u.id) === 'arbeitet').length,
+        unterListe: (a.unter || []).map((u) => ({ id: u.id, name: u.name || u.id, status: st.get(u.id) || 'bereit' })) }));
       return { id: b.id, name: b.name || b.id, kurz: kurzName(b, K), handy: handyName(b, K), gruppe: b.gruppe || '', seite: s.seite, misch: s.misch, agenten, aktiv: 0 };
     });
     offeneZuordnen(bereiche);
