@@ -6,12 +6,18 @@
    (web/gehirnform3d.js) – zwei Großhirnhälften, Schläfenlappen, Kleinhirn, Hirnstamm, gewellte Oberfläche – und zur
    Mittelebene hin fällt die Dichte ab: das Nebel-Tal, das aus jedem Blickwinkel als Spalt wirkt. Über das Tal laufen nur
    die leuchtenden Fasern der Brücke (wie der Balken). Kein Umriss, keine Trennlinie.
+   Synapsen-Strom (12/2026): In Ruhe ist das ganze Netz nur ein Geflecht sehr feiner, dunkler Fäden – es leuchtet
+   nichts und es läuft nichts. Nur Bahnen arbeitender Agenten und Bereiche (Live-Daten: aktive Agenten, Teams,
+   laufende Bau-/Claude-Sitzungen; Auswahl in GehirnForm3D.strom) leuchten auf; auf ihnen laufen kurze, helle
+   Nervenimpulse mit Nachglühen in unregelmäßigem Takt, hin zu den Agenten und zurück zu MO. Ein Team über beide
+   Hälften schickt den Strom über die Brücke im Nebel-Tal. Endet die Arbeit, klingt das Leuchten in knapp 2 s aus. Die
+   aktiven Bahnen sind ein eigenes, kleines Netz (Objekt „strom“) – nur sie werden animiert, das Ruhe-Netz steht.
    Bedienung: Ziehen dreht frei, Mausrad / zwei Finger zoomen (mit Grenzen), Doppeltipp setzt zurück, langsames
    Eigendrehen (stoppt bei Berührung, läuft nach 6 s Ruhe sanft weiter). Namen stehen am eigenen Haufen, drehen mit,
    sind immer zum Betrachter gewandt, hinten liegende werden ausgeblendet, eine Kollisionsprüfung verhindert
    Überlappungen. Ein Tipp auf Haufen oder Namen klickt den (unsichtbaren, per Tastatur bedienbaren) Knopf des Bereichs
-   aus web/gehirn.js – Blatt, Seitenblatt oder Panel wie bisher. „Bewegung reduzieren“: kein Eigendrehen, keine
-   laufenden Signale; aktive Haufen bleiben statisch markiert (Ring, heller, größer).
+   aus web/gehirn.js – Blatt, Seitenblatt oder Panel wie bisher. „Bewegung reduzieren“: kein Eigendrehen, kein
+   Lauflicht – aktive Bahnen leuchten ruhig; aktive Haufen bleiben statisch markiert (Ring, heller, größer).
    Leistung: Pixelverhältnis höchstens 2, Teilchenzahl nach Gerät, pausiert unsichtbar, stuft bei Ruckeln ab.
    Ohne WebGL oder bei einem Fehler: verfuegbar() = false und das Ereignis „wolke3d:fehler“ – gehirn.js zeichnet dann
    die 2D-Wolke (web/wolke.js). Erzwingen (Prüfungen): localStorage 'studio.wolke' = '2d'; volle Qualität ohne Abstufung
@@ -25,7 +31,7 @@ const Wolke3D = (() => {
   const ansichten = new Map();   // ort -> Ansicht
   let fehler = '';
   let webgl = null;              // Ergebnis der einmaligen Prüfung
-  const optionen = { nurNebel: false, namen: true };   // nurNebel: Prüf-Fotos der nackten Form ohne Beschriftung
+  const optionen = { nurNebel: false, namen: true, ohneFasern: false };   // nurNebel: Prüf-Fotos der nackten Form ohne Beschriftung; ohneFasern: Messung, was die Fasern selbst beitragen
 
   // ---------- Verfügbarkeit ----------
   function webglPruefen() {
@@ -57,13 +63,17 @@ const Wolke3D = (() => {
     dunkel: {
       links: '#2fb3b5', rechts: '#e8784a', violett: ['#f5d0fe', '#d46ef0', '#a855f7', '#7c3aed'], glowLinks: '#6fd3d5', glowRechts: '#ffa070', glowMitte: '#e6e9f0',
       staub: '#04050a', sterne: '#cfd9ee', halo: '#7c4dff', kern: '#fff4ff', faser: '#d6ceff', faserAktiv: '#ffffff', agent: '#eef2fb', aktiv: '#ffffff',
-      gasAlpha: 0.28, kornAlpha: 0.65, staubAlpha: 0.5, faserAlpha: 0.5, mischen: 'add'
+      gasAlpha: 0.28, kornAlpha: 0.65, staubAlpha: 0.5, faserAlpha: 0.5, mischen: 'add',
+      // Synapsen-Strom: Ruhe = dunkle, kaum sichtbare Fäden; aktiv = helle Bahn je Hälfte, Puls weiß
+      faserRuhe: '#05050b', ruheAlpha: [0.34, 0.26, 0.2], stromLinks: '#a2f5f7', stromRechts: '#ffc9a8', stromMitte: '#ece4ff', puls: '#ffffff'
     },
     // Helles Thema: eigene, gesättigtere und dunklere Töne; das Gas dunkelt (Multiplizieren) statt zu leuchten
     hell: {
       links: '#04686a', rechts: '#a83510', violett: ['#6a1fb0', '#5a22c0', '#4b1fa0', '#3c1a86'], glowLinks: '#0a6a6c', glowRechts: '#a63d14', glowMitte: '#3a4152',
       staub: '#eef0f4', sterne: '#5b6476', halo: '#6a3fd0', kern: '#3b1d86', faser: '#3b2a7a', faserAktiv: '#1b1030', agent: '#0f121b', aktiv: '#000000',
-      gasAlpha: 0.24, kornAlpha: 0.75, staubAlpha: 0.55, faserAlpha: 0.55, mischen: 'mal'
+      gasAlpha: 0.24, kornAlpha: 0.75, staubAlpha: 0.55, faserAlpha: 0.55, mischen: 'mal',
+      // hell: Ruhe-Fäden zartgrau (multipliziert), aktive Bahnen kräftig dunkel, Puls tief violett-schwarz
+      faserRuhe: '#77738a', ruheAlpha: [0.16, 0.12, 0.09], stromLinks: '#03595b', stromRechts: '#952d0b', stromMitte: '#3a1c84', puls: '#120028'
     }
   };
 
@@ -137,32 +147,38 @@ const Wolke3D = (() => {
       else gl_FragColor = vec4(vFarbe, a);
     }`;
   // Fasern als schmale Bänder (WebGL-Linien sind nur 1 Gerätepixel breit): je Abschnitt ein Viereck, im Bildraum auf
-  // die Breite der Stufe aufgezogen – kräftig 1,6 px, mittel 1,1 px, fein 0,8 px, aktiv 2,2 px. Stufe je nach Zoom.
-  const LINIE_VS = `
-    attribute vec3 aStart; attribute vec3 aZiel; attribute float aEnde; attribute float aSeite;
-    attribute vec3 aFarbe; attribute float aAlpha; attribute float aStufe; attribute float aAktiv;
-    uniform float uZoom; uniform vec3 uZiel; uniform float uZeit; uniform float uBewegt; uniform float uAktivSicht; uniform vec2 uAufl; uniform float uPixel;
-    varying vec3 vFarbe; varying float vAlpha; varying float vQuer;
-    void main() {
-      vec3 p = mix(aStart, aZiel, aEnde);
+  // die Breite der Stufe aufgezogen. Ruhe-Netz: feine, dunkle Fäden (1,0 / 0,85 / 0,7 px), steht still – keine Zeit,
+  // kein Leuchten. Stufe je nach Zoom (feine Fasern erst beim Hineinzoomen).
+  const BAND_VS = `
+    vec4 bandLage(vec3 aStart, vec3 aZiel, float aEnde, float aSeite, vec2 uAufl, float breite) {
       vec4 a = projectionMatrix * modelViewMatrix * vec4(aStart, 1.0);
       vec4 b = projectionMatrix * modelViewMatrix * vec4(aZiel, 1.0);
       vec4 c = aEnde > 0.5 ? b : a;
       vec2 d = (b.xy / max(0.0001, b.w) - a.xy / max(0.0001, a.w)) * uAufl;
       vec2 n = length(d) > 0.0001 ? normalize(vec2(-d.y, d.x)) : vec2(0.0, 1.0);
-      float an = aAktiv * uAktivSicht;
-      float breite = (an > 0.5 ? 2.2 : aStufe < 0.5 ? 1.6 : aStufe < 1.5 ? 1.1 : 0.8) * uPixel + 1.0;   // +1 px weicher Rand
       c.xy += n * aSeite * breite / uAufl * c.w;
-      gl_Position = c;
-      float s1 = 1.0 - smoothstep(1.2, 1.7, uZoom);
-      float s2 = 1.0 - smoothstep(0.62, 0.98, uZoom);
-      float sicht = aStufe < 0.5 ? 1.0 : aStufe < 1.5 ? s1 : s2;
+      return c;
+    }
+    float tiefeVon(vec3 p, vec3 uZiel, float unten) {
       vec3 zuKamera = normalize(cameraPosition - uZiel);
       vec3 r = p - uZiel; float l = length(r);
       float f = l > 0.001 ? dot(r / l, zuKamera) : 1.0;
-      float tiefe = mix(0.45, 1.0, smoothstep(-0.55, 0.35, f));
+      return mix(unten, 1.0, smoothstep(-0.55, 0.35, f));
+    }`;
+  const LINIE_VS = `
+    attribute vec3 aStart; attribute vec3 aZiel; attribute float aEnde; attribute float aSeite;
+    attribute vec3 aFarbe; attribute float aAlpha; attribute float aStufe;
+    uniform float uZoom; uniform vec3 uZiel; uniform vec2 uAufl; uniform float uPixel;
+    varying vec3 vFarbe; varying float vAlpha; varying float vQuer;
+    ${BAND_VS}
+    void main() {
+      float breite = (aStufe < 0.5 ? 1.0 : aStufe < 1.5 ? 0.85 : 0.7) * uPixel + 1.0;   // +1 px weicher Rand
+      gl_Position = bandLage(aStart, aZiel, aEnde, aSeite, uAufl, breite);
+      float s1 = 1.0 - smoothstep(1.2, 1.7, uZoom);
+      float s2 = 1.0 - smoothstep(0.62, 0.98, uZoom);
+      float sicht = aStufe < 0.5 ? 1.0 : aStufe < 1.5 ? s1 : s2;
       vFarbe = aFarbe;
-      vAlpha = max(aAlpha * sicht, an * (0.85 + 0.15 * sin(uZeit * 6.0 + p.x * 9.0) * uBewegt)) * tiefe;
+      vAlpha = aAlpha * sicht * tiefeVon(mix(aStart, aZiel, aEnde), uZiel, 0.45);
       vQuer = aSeite * breite / max(1.0, breite - 1.0);
     }`;
   const LINIE_FS = `
@@ -173,49 +189,121 @@ const Wolke3D = (() => {
       if (uMal > 0.5) gl_FragColor = vec4(mix(vec3(1.0), vFarbe, clamp(a, 0.0, 1.0)), 1.0);
       else gl_FragColor = vec4(vFarbe, a);
     }`;
-  /** Band-Geometrie aus Abschnitten [{ a, b, farbe: Color, alpha, stufe, aktiv }] – je Abschnitt 4 Ecken, 2 Dreiecke */
-  function baenderGeo(abschnitte) {
+  // Nervenimpulse – dieselbe Rechnung wie GehirnForm3D.puls (zwei Pulszüge hin und zurück, unregelmäßige Pausen,
+  // steile Front, Nachglühen). Kopf und Schwanz im Band und die Lichtpunkte (Signale) laufen dadurch genau gleich.
+  const PULS_GLSL = `
+    float pulsZufall(float x) { return fract(sin(x * 12.9898 + 4.1414) * 43758.5453); }
+    float pulsKopf(float t, float saat, float zug) {          // −1 = Pause in dieser Runde
+      float tempo = 0.42 + fract(saat * 7.31 + zug * 0.37) * 0.5;
+      float ph = t * tempo + fract(saat * 13.7 + zug * 0.53);
+      float runde = floor(ph);
+      if (pulsZufall(runde + saat * 101.0 + zug * 13.0) < 0.3) return -9.0;
+      return fract(ph) * 1.5 - 0.25;
+    }
+    float puls(float x, float t, float saat) {
+      float s = 0.0;
+      for (int i = 0; i < 2; i++) {
+        float zug = float(i);
+        float kopf = pulsKopf(t, saat, zug);
+        if (kopf < -5.0) continue;
+        float dd = kopf - (i == 0 ? x : 1.0 - x);
+        s += dd >= 0.0 ? exp(-dd * 11.0) : exp(-(dd * dd) / 0.0004);
+      }
+      return min(1.6, s);
+    }
+    float stromStaerke(float seit, float bis, float t, float bewegt) {
+      if (bewegt < 0.5) return 1.0;
+      return smoothstep(seit, seit + 0.6, t) * (1.0 - smoothstep(bis, bis + 1.8, t));
+    }`;
+  // Aktive Bahnen (Strom): breiteres Band mit hellem Kern (≥ 3:1) und Lichthof, solange ein Puls vorbeiläuft.
+  const STROM_VS = `
+    attribute vec3 aStart; attribute vec3 aZiel; attribute float aEnde; attribute float aSeite;
+    attribute vec3 aFarbe; attribute float aT; attribute float aSaat; attribute float aSeit; attribute float aBis;
+    uniform vec3 uZiel; uniform vec2 uAufl; uniform float uPixel; uniform float uStrom; uniform float uBewegt;
+    varying vec3 vFarbe; varying float vAlpha; varying float vQuer; varying float vT; varying float vSaat;
+    ${BAND_VS}
+    ${PULS_GLSL}
+    void main() {
+      float breite = 6.0 * uPixel + 1.0;
+      gl_Position = bandLage(aStart, aZiel, aEnde, aSeite, uAufl, breite);
+      vFarbe = aFarbe; vT = aT; vSaat = aSaat;
+      vAlpha = stromStaerke(aSeit, aBis, uStrom, uBewegt) * tiefeVon(mix(aStart, aZiel, aEnde), uZiel, 0.6);
+      vQuer = aSeite;
+    }`;
+  const STROM_FS = `
+    uniform float uStrom; uniform float uBewegt; uniform vec3 uPuls; uniform float uHell;
+    varying vec3 vFarbe; varying float vAlpha; varying float vQuer; varying float vT; varying float vSaat;
+    ${PULS_GLSL}
+    void main() {
+      if (vAlpha < 0.004) discard;
+      float q = abs(vQuer);
+      float p = uBewegt > 0.5 ? puls(vT, uStrom, vSaat) : 0.0;
+      float kern = 1.0 - smoothstep(0.24 + 0.1 * min(1.0, p), 0.4 + 0.12 * min(1.0, p), q);   // ≈ 2 px, im Puls breiter
+      float hof = exp(-q * q * 5.0) * p * (uHell > 0.5 ? 0.55 : 0.75);
+      float a = vAlpha * clamp(kern * (0.92 + 0.5 * p) + hof, 0.0, 1.0);
+      if (a < 0.004) discard;
+      gl_FragColor = vec4(mix(vFarbe, uPuls, clamp(p * 0.85, 0.0, 1.0)), a);
+    }`;
+  /**
+   * Band-Geometrie aus Abschnitten [{ a, b, farbe: Color, alpha, stufe }] – je Abschnitt 4 Ecken, 2 Dreiecke.
+   * strom: zusätzlich je Abschnitt t0/t1 (Stelle auf der Bahn), saat, seit, bis.
+   */
+  function baenderGeo(abschnitte, strom = false) {
     const n = abschnitte.length * 4;
     const st = new Float32Array(n * 3), zi = new Float32Array(n * 3), en = new Float32Array(n), se = new Float32Array(n), pos = new Float32Array(n * 3);
-    const far = new Float32Array(n * 3), al = new Float32Array(n), stu = new Float32Array(n), ak = new Float32Array(n);
+    const far = new Float32Array(n * 3), al = new Float32Array(n), stu = new Float32Array(n);
+    const tt = strom ? new Float32Array(n) : null, sa = strom ? new Float32Array(n) : null, si = strom ? new Float32Array(n) : null, bi = strom ? new Float32Array(n) : null;
     const idx = new (n > 65000 ? Uint32Array : Uint16Array)(abschnitte.length * 6);
     abschnitte.forEach((x, i) => {
       for (let k = 0; k < 4; k++) {
         const j = i * 4 + k;
         st.set(x.a, j * 3); zi.set(x.b, j * 3); pos.set(k < 2 ? x.a : x.b, j * 3);
         en[j] = k < 2 ? 0 : 1; se[j] = k % 2 ? 1 : -1;
-        far[j * 3] = x.farbe.r; far[j * 3 + 1] = x.farbe.g; far[j * 3 + 2] = x.farbe.b; al[j] = x.alpha; stu[j] = x.stufe; ak[j] = x.aktiv || 0;
+        far[j * 3] = x.farbe.r; far[j * 3 + 1] = x.farbe.g; far[j * 3 + 2] = x.farbe.b; al[j] = x.alpha || 0; stu[j] = x.stufe || 0;
+        if (strom) { tt[j] = k < 2 ? x.t0 : x.t1; sa[j] = x.saat; si[j] = x.seit; bi[j] = x.bis; }
       }
       idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3], i * 6);
     });
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(pos, 3));
-    for (const [nm, arr, k] of [['aStart', st, 3], ['aZiel', zi, 3], ['aEnde', en, 1], ['aSeite', se, 1], ['aFarbe', far, 3], ['aAlpha', al, 1], ['aStufe', stu, 1], ['aAktiv', ak, 1]]) g.setAttribute(nm, new T.BufferAttribute(arr, k));
+    const attr = [['aStart', st, 3], ['aZiel', zi, 3], ['aEnde', en, 1], ['aSeite', se, 1], ['aFarbe', far, 3]];
+    if (strom) attr.push(['aT', tt, 1], ['aSaat', sa, 1], ['aSeit', si, 1], ['aBis', bi, 1]);
+    else attr.push(['aAlpha', al, 1], ['aStufe', stu, 1]);
+    for (const [nm, arr, k] of attr) g.setAttribute(nm, new T.BufferAttribute(arr, k));
     g.setIndex(new T.BufferAttribute(idx, 1));
     g.boundingSphere = new T.Sphere(new T.Vector3(...F.ZIEL), 12);
     return g;
   }
   function baenderMaterial(hell) {
-    const m = new T.ShaderMaterial({ uniforms: { uZoom: { value: 1 }, uZiel: { value: new T.Vector3(...F.ZIEL) }, uZeit: { value: 0 }, uBewegt: { value: 1 }, uMal: { value: 0 }, uAktivSicht: { value: 1 }, uAufl: { value: new T.Vector2(1, 1) }, uPixel: { value: 1 } },
+    const m = new T.ShaderMaterial({ uniforms: { uZoom: { value: 1 }, uZiel: { value: new T.Vector3(...F.ZIEL) }, uMal: { value: 0 }, uAufl: { value: new T.Vector2(1, 1) }, uPixel: { value: 1 } },
       vertexShader: LINIE_VS, fragmentShader: LINIE_FS, transparent: true, depthWrite: false, depthTest: false, side: 2 });   // 2 = beide Seiten (THREE.DoubleSide)
-    mischung(m, false, !hell, hell);
+    mischung(m, false, false, true);   // normal überdecken: dunkel = dunkle Fäden vor dem Gas, hell = zart grau
     return m;
   }
-  // Signale: wandern auf einem Bogen (A → Kontrollpunkt → B); bei reduzierter Bewegung stehen sie still
+  function stromMaterial(P, hell) {
+    const m = new T.ShaderMaterial({ uniforms: { uZiel: { value: new T.Vector3(...F.ZIEL) }, uAufl: { value: new T.Vector2(1, 1) }, uPixel: { value: 1 }, uStrom: { value: 0 }, uBewegt: { value: 1 }, uPuls: { value: C(P.puls) }, uHell: { value: hell ? 1 : 0 } },
+      vertexShader: STROM_VS, fragmentShader: STROM_FS, transparent: true, depthWrite: false, depthTest: false, side: 2 });
+    mischung(m, false, !hell, hell);   // dunkel: leuchten (addieren) · hell: deckend dunkel
+    return m;
+  }
+  // Signale: der helle Kopf jedes Pulses als Lichtpunkt auf dem Bogen (A → Kontrollpunkt → B). Bei „Bewegung
+  // reduzieren“ gibt es keine (die Bahn leuchtet dann ruhig, ohne Lauflicht).
   const SIGNAL_VS = `
-    attribute vec3 aA; attribute vec3 aK; attribute vec3 aB; attribute float aPhase; attribute float aTempo; attribute vec3 aFarbe;
-    uniform float uZeit; uniform float uPixel; uniform float uBewegt;
+    attribute vec3 aA; attribute vec3 aK; attribute vec3 aB; attribute float aSaat; attribute float aZug; attribute vec3 aFarbe; attribute float aSeit; attribute float aBis;
+    uniform float uStrom; uniform float uPixel; uniform float uBewegt;
     varying vec3 vFarbe; varying float vAlpha; varying float vDreh;
+    ${PULS_GLSL}
     void main() {
       vDreh = 0.0;
-      float t = uBewegt > 0.5 ? fract(uZeit * aTempo + aPhase) : 0.2 + 0.6 * fract(aPhase * 3.0);
+      float kopf = uBewegt > 0.5 ? pulsKopf(uStrom, aSaat, aZug) : -9.0;
+      float t = clamp(aZug > 0.5 ? 1.0 - kopf : kopf, 0.0, 1.0);
       float u = 1.0 - t;
       vec3 p = u * u * aA + 2.0 * u * t * aK + t * t * aB;
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       gl_Position = projectionMatrix * mv;
-      gl_PointSize = 9.0 * uPixel;
+      gl_PointSize = 10.0 * uPixel;
       vFarbe = aFarbe;
-      vAlpha = uBewegt > 0.5 ? sin(t * 3.14159) : 0.9;
+      vAlpha = (kopf < -5.0 || kopf < 0.0 || kopf > 1.0) ? 0.0 : stromStaerke(aSeit, aBis, uStrom, uBewegt) * smoothstep(0.0, 0.08, kopf) * (1.0 - smoothstep(0.92, 1.0, kopf));
     }`;
 
   function punktMaterial(tex, { welt = false, mal = false, additiv = true, tiefe = false, funkeln = 0, minPx = 0.5, maxPx = 512, drehen = false, normal = false } = {}) {
@@ -356,32 +444,31 @@ const Wolke3D = (() => {
   /** Haufen, Agenten, Fasern – nur neu, wenn sich Bereiche oder Agenten ändern; Status ändert nur Farben/Helligkeit */
   function strukturBauen(v, P, hell) {
     const o = v.objekte;
-    for (const k of ['linien', 'glanz', 'agenten', 'moPunkt', 'team']) if (o[k]) { v.scene.remove(o[k]); o[k].geometry.dispose(); o[k].material.dispose(); o[k] = null; }
+    for (const k of ['linien', 'glanz', 'agenten', 'moPunkt', 'strom', 'signale']) if (o[k]) { v.scene.remove(o[k]); o[k].geometry.dispose(); o[k].material.dispose(); o[k] = null; }
     const d = v.daten;
     const h = F.haufen(d.bereiche, window.GehirnKonfig);
     const netz = F.netz(h);
     v.haufen = h.haufen; v.punkte = h.punkte; v.netz = netz;
     v.haufenNach = new Map(h.haufen.map((x) => [x.id, x]));
     const tx = texturen();
-    // Fasern (je Kante ein Bogen aus Abschnitten, als Bänder)
+    // Fasern (je Kante ein Bogen aus Abschnitten, als Bänder) – in Ruhe nur feine, dunkle Fäden
     const TEILE = 8, kanten = netz.kanten, abschnitte = [];
-    const c = new T.Color(), mo = F.MO;
-    v.kantenStart = [];
-    kanten.forEach((k, e) => {
+    const c = new T.Color(), mo = F.MO, ruhe = new T.Color(P.faserRuhe);
+    kanten.forEach((k) => {
       const A = k.a < 0 ? mo : h.punkte[k.a].p, B = h.punkte[k.b].p;
       const K = F.bogen(A, B, k.art);
       const seite = h.punkte[k.b].seite;
-      c.set(k.art === 'bruecke' || k.art === 'mo' ? P.faser : seite === 'links' ? P.glowLinks : P.glowRechts);
-      if (!hell && k.art !== 'bruecke' && k.art !== 'mo') c.lerp(new T.Color(P.faser), 0.5);
-      // Stufe 0 (MO, Brücke) kräftig genug für 3:1, mittlere und feine Fasern blasser
-      const alpha = k.stufe === 0 ? 1 : P.faserAlpha * (k.stufe === 1 ? 0.75 : 0.5);
-      v.kantenStart.push(e * TEILE * 4);
-      // MO-Fasern treten aus dem violetten Schein hervor (nahe MO blasser) – kein helles Knäuel um den Kern
+      // dunkel: fast schwarze Fäden, die sich nur vor dem leuchtenden Gas abzeichnen (sie fügen kein Licht hinzu);
+      // hell: zartgrau mit einem Hauch der Hälftenfarbe
+      c.copy(ruhe); if (hell) c.lerp(C(k.art === 'bruecke' || k.art === 'mo' ? P.faser : seite === 'links' ? P.glowLinks : P.glowRechts), 0.18);
+      const alpha = P.ruheAlpha[k.stufe] ?? P.ruheAlpha[2];
+      // MO-Fasern treten aus dem violetten Schein hervor (nahe MO blasser) – kein Knäuel um den Kern
       for (let s = 0; s < TEILE; s++) {
         const t = (s + 0.5) / TEILE, aus = k.art === 'mo' ? 0.2 + 0.8 * Math.min(1, Math.max(0, (t - 0.1) / 0.4)) : 1;
         abschnitte.push({ a: F.kurve(A, K, B, s / TEILE), b: F.kurve(A, K, B, (s + 1) / TEILE), farbe: c.clone(), alpha: alpha * aus, stufe: k.stufe });
       }
     });
+    v.strom = new Map();   // neue Anordnung: Kanten-Nummern gelten nicht mehr
     o.linien = new T.Mesh(baenderGeo(abschnitte), baenderMaterial(hell));
     o.linien.renderOrder = 4; v.scene.add(o.linien);
     // Glanz je Haufen (Weltgröße)
@@ -444,72 +531,81 @@ const Wolke3D = (() => {
       aa.aAlpha.setX(i, aktiv || !irgendwerAktiv ? 1 : 0.6);
     });
     for (const k of ['aFarbe', 'aGroesse', 'aAlpha']) aa[k].needsUpdate = true;
-    // Fasern: an einem arbeitenden Agenten, MO → aktiver Haufen, Brücke bei Teams über beide Hälften
-    const la = o.linien.geometry.attributes.aAktiv;
-    la.array.fill(0);
-    const teams = (d.teams || []).filter((t) => t.ueberBeide);
-    const signale = [];
-    const TEILE = 8;
-    const an = (e) => { const s = v.kantenStart[e]; for (let j = s; j < s + TEILE * 4; j++) la.array[j] = 1; };
-    v.netz.kanten.forEach((k, e) => {
-      const A = k.a < 0 ? null : v.punkte[k.a], B = v.punkte[k.b];
-      let aktiv = false;
-      if (k.art === 'mo') aktiv = (bereich.get(B.bereich) || {}).aktiv > 0;
-      else if (k.art === 'bruecke') aktiv = teams.length > 0;
-      else aktiv = (A && A.status === 'arbeitet') || B.status === 'arbeitet';
-      if (!aktiv) return;
-      an(e);
-      const pa = A ? A.p : F.MO, pb = B.p, kp = F.bogen(pa, pb, k.art);
-      const farbe = k.art === 'bruecke' || k.art === 'mo' ? P.faserAktiv : B.seite === 'links' ? P.glowLinks : P.glowRechts;
-      const anzahl = k.art === 'fein' ? 1 : 2;
-      for (let s = 0; s < anzahl; s++) signale.push([pa, kp, pb, F.streuwert(k.a + ':' + k.b + ':' + s), k.art === 'fein' ? 0.9 : 0.45, farbe]);
-    });
-    la.needsUpdate = true;
-    // Team über beide Hälften: die Brücke leuchtet, Signale wandern hinüber (je Paar links ↔ rechts)
-    v.teamBogen = [];
-    for (const t of teams) {
-      const L = t.bereiche.filter((id) => (bereich.get(id) || {}).seite === 'links'), R = t.bereiche.filter((id) => (bereich.get(id) || {}).seite === 'rechts');
-      for (const a of L) for (const b of R) {
-        const ha = v.haufenNach.get(a), hb = v.haufenNach.get(b);
-        if (!ha || !hb) continue;
-        const kp = F.bogen(ha.p, hb.p, 'team');
-        v.teamBogen.push([ha.p, kp, hb.p]);
-        for (let s = 0; s < 3; s++) { signale.push([ha.p, kp, hb.p, s / 3 + F.streuwert(a + b) * 0.1, 0.35, P.faserAktiv]); signale.push([hb.p, kp, ha.p, s / 3 + 0.17, 0.35, P.faserAktiv]); }
-      }
-    }
-    teamLinienBauen(v, P, hell);
-    signaleBauen(v, signale, hell);
+    // Synapsen-Strom: nur Bahnen arbeitender Agenten und Bereiche (GehirnForm3D.strom), mit sanftem Ein- und Ausklingen
+    stromSetzen(v, F.strom({ punkte: v.punkte, haufen: v.haufen }, v.netz, d));
+    stromBauen(v, P, hell);
     v.statusText = d.bereiche.filter((b) => b.aktiv > 0).map((b) => b.id).join(',');
     namenStatus(v);
   }
 
-  function teamLinienBauen(v, P, hell) {
-    const o = v.objekte;
-    if (o.team) { v.scene.remove(o.team); o.team.geometry.dispose(); o.team.material.dispose(); o.team = null; }
-    if (!v.teamBogen.length) return;
-    const TEILE = 16, abschnitte = [], c = new T.Color(P.faserAktiv);
-    v.teamBogen.forEach(([A, K, B]) => { for (let s = 0; s < TEILE; s++) abschnitte.push({ a: F.kurve(A, K, B, s / TEILE), b: F.kurve(A, K, B, (s + 1) / TEILE), farbe: c, alpha: 1, stufe: 0, aktiv: 1 }); });
-    o.team = new T.Mesh(baenderGeo(abschnitte), baenderMaterial(hell));
-    o.team.renderOrder = 4; v.scene.add(o.team);
+  const stromZeit = () => (performance.now() - startZeit) / 1000;
+  /**
+   * Strom-Zustand fortschreiben: neue Bahnen bekommen „seit“ (Einblenden 0,6 s), nicht mehr aktive „bis“ (Ausklingen
+   * 1,8 s) und verschwinden danach. Bei „Bewegung reduzieren“ sofort an bzw. aus.
+   */
+  function stromSetzen(v, s) {
+    const jetzt = stromZeit(), still = bewegungAus.matches;
+    const soll = new Map();
+    for (const e of s.kanten) soll.set('k' + e, { art: 'kante', e, grund: s.grund.get(e) });
+    for (const [a, b] of s.boegen) soll.set('b' + a + '|' + b, { art: 'bogen', a, b, grund: 'team' });
+    const alt = v.strom || new Map();
+    const neu = new Map();
+    for (const [k, x] of soll) {
+      const vorher = alt.get(k);
+      const laeuft = vorher && vorher.bis > 1e8;
+      neu.set(k, { ...x, seit: still ? -100 : laeuft ? vorher.seit : jetzt - (vorher ? 0.3 : 0), bis: 1e9 });
+    }
+    if (!still) for (const [k, x] of alt) if (!neu.has(k) && (x.bis > 1e8 || jetzt - x.bis < 1.9)) neu.set(k, { ...x, bis: x.bis > 1e8 ? jetzt : x.bis });
+    v.strom = neu;
+    v.stromBereiche = s.bereiche;
+    clearTimeout(v.stromAufraeumen);
+    if ([...neu.values()].some((x) => x.bis < 1e8)) v.stromAufraeumen = setTimeout(() => { if (!v.daten || !v.thema) return; stromSetzen(v, { kanten: [...v.strom.values()].filter((x) => x.art === 'kante' && x.bis > 1e8).map((x) => x.e), grund: new Map([...v.strom.values()].filter((x) => x.art === 'kante').map((x) => [x.e, x.grund])), boegen: [...v.strom.values()].filter((x) => x.art === 'bogen' && x.bis > 1e8).map((x) => [x.a, x.b]), bereiche: v.stromBereiche }); stromBauen(v, PALETTE[v.thema], v.thema === 'hell'); v.bedarf = true; }, 2000);
   }
 
-  function signaleBauen(v, liste, hell) {
+  /** Netz der aktiven Bahnen (Bänder) und ihrer Pulsköpfe (Signale) – klein, nur das wird animiert */
+  function stromBauen(v, P, hell) {
     const o = v.objekte;
-    if (o.signale) { v.scene.remove(o.signale); o.signale.geometry.dispose(); o.signale.material.dispose(); o.signale = null; }
-    if (!liste.length) return;
-    liste = liste.slice(0, 1600);
-    const n = liste.length, g = new T.BufferGeometry();
-    const A = new Float32Array(n * 3), K = new Float32Array(n * 3), B = new Float32Array(n * 3), ph = new Float32Array(n), te = new Float32Array(n), fa = new Float32Array(n * 3), pos = new Float32Array(n * 3);
-    const c = new T.Color();
-    liste.forEach(([a, k, b, p, t, f], i) => { A.set(a, i * 3); K.set(k, i * 3); B.set(b, i * 3); pos.set(a, i * 3); ph[i] = p; te[i] = t; c.set(f); fa.set([c.r, c.g, c.b], i * 3); });
+    for (const k of ['strom', 'signale']) if (o[k]) { v.scene.remove(o[k]); o[k].geometry.dispose(); o[k].material.dispose(); o[k] = null; }
+    v.teamBogen = [];
+    if (!v.strom || !v.strom.size) return;
+    const abschnitte = [], signale = [];
+    const farbe = (seite, art) => C(art === 'bruecke' || art === 'mo' || art === 'team' || art === 'sitzung' ? P.stromMitte : seite === 'links' ? P.stromLinks : P.stromRechts);
+    const bahn = (A, K, B, teile, f, saat, x) => {
+      for (let s = 0; s < teile; s++) abschnitte.push({ a: F.kurve(A, K, B, s / teile), b: F.kurve(A, K, B, (s + 1) / teile), t0: s / teile, t1: (s + 1) / teile, farbe: f, saat, seit: x.seit, bis: x.bis });
+      if (signale.length < 1600) for (let zug = 0; zug < 2; zug++) signale.push([A, K, B, saat, zug, f, x.seit, x.bis]);
+    };
+    for (const [schl, x] of v.strom) {
+      const saat = F.streuwert(schl);
+      if (x.art === 'kante') {
+        const k = v.netz.kanten[x.e]; if (!k) continue;
+        const A = k.a < 0 ? F.MO : v.punkte[k.a].p, B = v.punkte[k.b].p;
+        bahn(A, F.bogen(A, B, k.art), B, k.art === 'fein' ? 6 : 12, farbe(v.punkte[k.b].seite, k.art === 'mo' ? 'mo' : k.art), saat, x);
+      } else {
+        const ha = v.haufenNach.get(x.a), hb = v.haufenNach.get(x.b);
+        if (!ha || !hb) continue;
+        const K = F.bogen(ha.p, hb.p, 'team');
+        if (x.bis > 1e8) v.teamBogen.push([ha.p, K, hb.p]);
+        bahn(ha.p, K, hb.p, 20, farbe('', 'team'), saat, x);
+      }
+    }
+    o.strom = new T.Mesh(baenderGeo(abschnitte, true), stromMaterial(P, hell));
+    o.strom.renderOrder = 7; v.scene.add(o.strom);
+    // Pulsköpfe
+    const n = signale.length, g = new T.BufferGeometry();
+    const A = new Float32Array(n * 3), K = new Float32Array(n * 3), B = new Float32Array(n * 3), sa = new Float32Array(n), zu = new Float32Array(n), fa = new Float32Array(n * 3), se = new Float32Array(n), bi = new Float32Array(n), pos = new Float32Array(n * 3);
+    const w = C(P.puls);
+    signale.forEach(([a, k, b, saat, zug, f, seit, bis], i) => {
+      A.set(a, i * 3); K.set(k, i * 3); B.set(b, i * 3); pos.set(a, i * 3); sa[i] = saat; zu[i] = zug; se[i] = seit; bi[i] = bis;
+      const c = hell ? f.clone().lerp(w, 0.5) : f.clone().lerp(w, 0.7); fa.set([c.r, c.g, c.b], i * 3);
+    });
     g.setAttribute('position', new T.BufferAttribute(pos, 3));
-    for (const [nm, arr, k] of [['aA', A, 3], ['aK', K, 3], ['aB', B, 3], ['aPhase', ph, 1], ['aTempo', te, 1], ['aFarbe', fa, 3]]) g.setAttribute(nm, new T.BufferAttribute(arr, k));
+    for (const [nm, arr, k] of [['aA', A, 3], ['aK', K, 3], ['aB', B, 3], ['aSaat', sa, 1], ['aZug', zu, 1], ['aFarbe', fa, 3], ['aSeit', se, 1], ['aBis', bi, 1]]) g.setAttribute(nm, new T.BufferAttribute(arr, k));
     g.boundingSphere = new T.Sphere(new T.Vector3(...F.ZIEL), 12);
-    const m = new T.ShaderMaterial({ uniforms: { uZeit: { value: 0 }, uPixel: { value: v.pixel }, uBewegt: { value: bewegungAus.matches ? 0 : 1 }, uTex: { value: texturen().leucht }, uMal: { value: 0 }, uDrehen: { value: 0 } },
+    const m = new T.ShaderMaterial({ uniforms: { uStrom: { value: 0 }, uPixel: { value: v.pixel }, uBewegt: { value: bewegungAus.matches ? 0 : 1 }, uTex: { value: texturen().leucht }, uMal: { value: 0 }, uDrehen: { value: 0 } },
       vertexShader: SIGNAL_VS, fragmentShader: PUNKT_FS, transparent: true, depthWrite: false, depthTest: false });
     mischung(m, false, !hell, hell);
     o.signale = new T.Points(g, m);
-    o.signale.renderOrder = 7; v.scene.add(o.signale);
+    o.signale.renderOrder = 9; v.scene.add(o.signale);
   }
 
   // ---------- Namen (HTML, immer zum Betrachter gewandt) ----------
@@ -809,6 +905,7 @@ const Wolke3D = (() => {
       if (!o || !o.material || !o.material.uniforms) continue;
       const u = o.material.uniforms;
       if (u.uZeit) u.uZeit.value = bewegt ? t : 3;
+      if (u.uStrom) u.uStrom.value = stromZeit();   // echte Zeit (auch in Prüfbildern), damit Ein-/Ausklingen stimmt
       if (u.uProj) u.uProj.value = v.proj;
       if (u.uPixel) u.uPixel.value = v.pixel;
       if (u.uZoom) u.uZoom.value = v.blick.zoom;
@@ -829,7 +926,7 @@ const Wolke3D = (() => {
       a.aGroesse.needsUpdate = true; a.aAlpha.needsUpdate = true;
     }
     // Prüf-Fotos der nackten Form: nur Gas, Staub, Sterne
-    for (const k of ['linien', 'glanz', 'agenten', 'signale', 'moPunkt', 'team']) if (v.objekte[k]) v.objekte[k].visible = !optionen.nurNebel;
+    for (const k of ['linien', 'glanz', 'agenten', 'signale', 'moPunkt', 'strom']) if (v.objekte[k]) v.objekte[k].visible = !optionen.nurNebel && !(optionen.ohneFasern && (k === 'linien' || k === 'strom' || k === 'signale'));
   }
 
   function bildZeichnen(v, t) {
@@ -918,16 +1015,16 @@ const Wolke3D = (() => {
    * Daten einer Ansicht (aus gehirn.js): ort „team“ | „buehne“; bereiche/teams aus GehirnLogik.aufbereiten; hell;
    * sperrSel: Selektor für Elemente, die nichts verdecken darf (Chat-Knopf). Liefert false, wenn 3D nicht geht.
    */
-  function setze(ort, { bereiche, teams, hell, sperrSel = '' }) {
+  function setze(ort, { bereiche, teams, sitzungen, hell, sperrSel = '' }) {
     if (!verfuegbar()) return false;
     try {
       let v = ansichten.get(ort);
       if (!v) v = ansichtAnlegen(ort);
       const thema = hell ? 'hell' : 'dunkel', P = PALETTE[thema];
-      v.daten = { bereiche, teams: teams || [] };
+      v.daten = { bereiche, teams: teams || [], sitzungen: sitzungen || [] };
       v.sperrSel = sperrSel;
       const struktur = JSON.stringify(bereiche.map((b) => [b.id, b.seite, b.misch, b.offen, b.agenten.map((a) => [a.id, (a.unterListe || []).length])]));
-      const status = JSON.stringify([bereiche.map((b) => [b.aktiv, b.agenten.map((a) => a.status + (a.unterListe || []).map((u) => u.status[0]).join(''))]), (teams || []).map((t) => [t.id, t.ueberBeide, t.bereiche])]);
+      const status = JSON.stringify([bereiche.map((b) => [b.aktiv, b.agenten.map((a) => a.status + (a.unterListe || []).map((u) => u.status[0]).join(''))]), (teams || []).map((t) => [t.id, t.ueberBeide, t.bereiche]), (sitzungen || []).map((x) => x.bereich)]);
       if (v.thema !== thema) {
         v.thema = thema;
         v.el.dataset.thema = thema;
@@ -998,6 +1095,9 @@ const Wolke3D = (() => {
       return { blick: { ...v.blick }, w: v.w, h: v.h, pixel: v.pixel, stufe: v.stufe, fps: v.mess.fps, ms: v.mess.ms, verlauf: v.mess.verlauf.slice(), namen, haufen: v.haufen.map((x) => ({ id: x.id, seite: x.seite, lappen: x.lappen, zone: x.zone, richtung: x.richtung, p: x.p })),
         punkte: v.punkte.length, kanten: v.netz ? v.netz.kanten.length : 0, grad: v.netz ? [...v.netz.grad] : [], bruecke: v.netz ? v.netz.brueckenPaare : [], teamBogen: (v.teamBogen || []).length,
         signale: v.objekte.signale ? v.objekte.signale.geometry.attributes.position.count : 0,
+        // Synapsen-Strom: leuchtende Bahnen (Kanten-Nummern), ausklingende, Team-Bögen über die Brücke, Bereiche mit Strom
+        strom: (() => { const l = [...(v.strom || new Map()).values()]; return { kanten: l.filter((x) => x.art === 'kante' && x.bis > 1e8).map((x) => x.e).sort((a, b) => a - b), grund: l.filter((x) => x.art === 'kante' && x.bis > 1e8).map((x) => x.grund), boegen: l.filter((x) => x.art === 'bogen' && x.bis > 1e8).length, ausklingend: l.filter((x) => x.bis < 1e8).length, bereiche: v.stromBereiche || [], abschnitte: v.objekte.strom ? v.objekte.strom.geometry.index.count / 6 : 0 }; })(),
+        kantenListe: v.netz ? v.netz.kanten.map((k) => ({ a: k.a < 0 ? 'MO' : v.punkte[k.a].id, b: v.punkte[k.b].id, art: k.art, stufe: k.stufe })) : [],
         // wie im Faser-Shader: Stufe 0 immer, Stufe 1 bis Zoom 1,2–1,7, Stufe 2 erst beim Hineinzoomen (0,98–0,62)
         fasernSichtbar: v.netz ? v.netz.kanten.filter((k) => { const z = v.blick.zoom, g = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
           return (k.stufe === 0 ? 1 : k.stufe === 1 ? 1 - g(1.2, 1.7, z) : 1 - g(0.62, 0.98, z)) > 0.5; }).length : 0, freiUnten: v.freiUnten || 0, sperren: v.sperren, mengen: MENGEN, teilchenMs: TEILCHEN && TEILCHEN.ms, thema: v.thema, eigendrehen: v.dreh.tempo, fokus: v.fokus };
@@ -1031,11 +1131,16 @@ const Wolke3D = (() => {
       const zuKamera = new T.Vector3().copy(v.camera.position).sub(v.ziel).normalize();
       const vorn = (p) => { const r = [p[0] - v.ziel.x, p[1] - v.ziel.y, p[2] - v.ziel.z], l = Math.hypot(...r) || 1; return (r[0] * zuKamera.x + r[1] * zuKamera.y + r[2] * zuKamera.z) / l; };
       const agenten = v.punkte.map((p) => ({ ...projiziere(v, p.p), art: p.art, bereich: p.bereich, vorn: vorn(p.p), status: p.status }));
-      const fasern = v.netz.kanten.filter((k) => k.stufe === 0).map((k) => {
+      // kräftige Fasern (Stufe 0) und alle Bahnen mit Strom; aktiv = leuchtet gerade, laenge = Länge auf dem Bildschirm (px)
+      const anStrom = new Set([...(v.strom || new Map()).values()].filter((x) => x.art === 'kante' && x.bis > 1e8).map((x) => x.e));
+      const fasern = [];
+      v.netz.kanten.forEach((k, e) => {
+        if (k.stufe !== 0 && !anStrom.has(e)) return;
         const A = k.a < 0 ? F.MO : v.punkte[k.a].p, B = v.punkte[k.b].p, K = F.bogen(A, B, k.art);
         const m = projiziere(v, F.kurve(A, K, B, 0.62)), a = projiziere(v, F.kurve(A, K, B, 0.6)), b = projiziere(v, F.kurve(A, K, B, 0.64));
         const tl = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        return { x: m.x, y: m.y, nx: -(b.y - a.y) / tl, ny: (b.x - a.x) / tl, art: k.art, vorn: vorn(F.kurve(A, K, B, 0.62)) };
+        const p0 = projiziere(v, A), p1 = projiziere(v, B);
+        fasern.push({ x: m.x, y: m.y, nx: -(b.y - a.y) / tl, ny: (b.x - a.x) / tl, art: k.art, vorn: vorn(F.kurve(A, K, B, 0.62)), aktiv: anStrom.has(e), e, laenge: Math.hypot(p1.x - p0.x, p1.y - p0.y) });
       });
       return { agenten, fasern, mo: projiziere(v, F.MO) };
     },

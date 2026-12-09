@@ -271,7 +271,10 @@
       const seiten = new Set(ids.map((i) => nachId.get(i).seite));
       teams.push({ id: a.id, titel: a.titel || '', bereiche: ids, ueberBeide: seiten.has('links') && seiten.has('rechts') });
     }
-    return { bereiche, teams };
+    // Laufende Bau- und Claude-Sitzungen: Strom von MO in den Bereich aus gehirnkonfig.js (sitzungBereich)
+    const sb = [(K && K.sitzungBereich) || 'software', 'entwicklung'].find((id) => nachId.has(id)) || '';
+    const sitzungen = ((z && z.sitzungen) || []).filter((s) => s && s.status === 'laeuft').map((s) => ({ id: s.id, titel: s.titel || '', bereich: sb }));
+    return { bereiche, teams, sitzungen };
   }
 
   // ---------- Anordnung ----------

@@ -126,7 +126,7 @@ const Gehirn = (() => {
   }
   function flaeche3dHtml(ort, w, h, modus, rand = 0) {
     const hell = ort === 'team' && document.body.dataset.iwThema === 'hell';
-    if (!Wolke3D.setze(ort, { bereiche: z.daten.bereiche, teams: z.daten.teams, hell, sperrSel: '#chatKnopf' })) return '';
+    if (!Wolke3D.setze(ort, { bereiche: z.daten.bereiche, teams: z.daten.teams, sitzungen: z.daten.sitzungen, hell, sperrSel: '#chatKnopf' })) return '';
     return `<div class="gh-flaeche gh3-flaeche" data-ort="${ort}" data-art="3d" data-modus="${modus}" style="width:${w}px;height:${h}px${rand ? `;margin-left:${-rand}px;margin-right:${-rand}px` : ''}">
         ${Wolke3D.halterHtml(ort, w, h)}${liste3dHtml(ort, modus)}
       </div>`;
@@ -280,7 +280,7 @@ const Gehirn = (() => {
 
   function flaecheHtml(a, ort, aktiv, rand = 0) {
     const hell = ort === 'team' && document.body.dataset.iwThema === 'hell';
-    if (window.Wolke) Wolke.setze(ort, { a, bereiche: z.daten.bereiche, teams: z.daten.teams, hell });
+    if (window.Wolke) Wolke.setze(ort, { a, bereiche: z.daten.bereiche, teams: z.daten.teams, sitzungen: z.daten.sitzungen, hell });
     return `<div class="gh-flaeche" data-ort="${ort}" data-modus="${a.modus}" data-namen="${a.namen}" style="width:${a.breite}px;height:${a.hoehe}px${rand ? `;margin-left:${-rand}px;margin-right:${-rand}px` : ''}">
         <canvas class="gh-wolke" data-ort="${ort}" aria-hidden="true" style="width:${a.breite}px;height:${a.hoehe}px"></canvas>
         ${svgHtml(a, z.daten.teams)}

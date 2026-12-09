@@ -1,5 +1,6 @@
 /* Todo Studio – Bühne der MO-Startseite: die Agenten-Wolke in Gehirnform (web/gehirn.js; 3D web/wolke3d.js, ohne WebGL web/wolke.js)
-   im freien Platz zwischen Kopf, Seitenanzeigen, Chat und Eingabe – am Handy in voller Bildschirmbreite. MO ist der
+   im freien Platz rechts neben der linken Spalte (Lage · Team · System, web/hud.js), zwischen Kopf, Chat und Eingabe –
+   am Handy in voller Bildschirmbreite unter der Spalte. MO ist der
    helle Kern im Mittelspalt und zeigt, ob er spricht (Ringe) oder zuhört (hellerer Halo).
    Daten: Jarvis.katalog (ohne Zentrale der mitgelieferte Katalog) und Jarvis.zustand. Gezeichnet wird nur, wenn sich
    das Ergebnis ändert (Fokus und Hover bleiben erhalten); die Anordnung merkt sich gehirn.js.
@@ -18,25 +19,25 @@ const Buehne = (() => {
     return r.width > 0 && r.height > 0 ? r : null;
   };
 
-  /** Freier Platz (px): unter Kopf bzw. Kurzleiste, über der Eingabe, zwischen den Seitenanzeigen und dem Chat (Laptop) */
+  /** Freier Platz (px): unter dem Kopf, über der Eingabe, rechts neben der linken Spalte und links vom Chat (Laptop);
+   *  am Handy (< 600 px) unter der Spalte in voller Breite */
   function platz() {
     // sichtbare Bildschirmhöhe (wie 100dvh): am Handy ändert sie sich mit der Adressleiste
     const W = innerWidth, H = Math.round(window.visualViewport ? Math.min(innerHeight, visualViewport.height) : innerHeight);
     const kopf = sichtbar(document.querySelector('.kopf'));
-    const leiste = sichtbar(document.getElementById('hudLeiste'));
+    const spalte = sichtbar(document.getElementById('hudLinks'));
     const banner = sichtbar(document.getElementById('banner'));
     const eingabe = sichtbar(document.getElementById('eingabeDock'));
-    let oben = Math.max(kopf ? kopf.bottom : 0, leiste ? leiste.bottom : 0, banner ? banner.bottom : 0) + 10;
+    const handy = W < 600;
+    let oben = Math.max(kopf ? kopf.bottom : 0, banner ? banner.bottom : 0, handy && spalte ? spalte.bottom : 0) + 10;
     let unten = (eingabe ? eingabe.top : H - 120) - 10;
     let links = W > 860 ? 8 : 0, rechts = W > 860 ? W - 8 : W;
-    if (W > 860) {
-      const hl = sichtbar(document.getElementById('hudLinks')), hr = sichtbar(document.getElementById('hudRechts'));
-      const chat = document.body.classList.contains('chat-offen') ? sichtbar(document.getElementById('chat')) : null;
-      if (hl) links = Math.max(links, hl.right + 16);
-      if (hr) rechts = Math.min(rechts, hr.left - 16);
+    if (!handy) {
+      // Tablet und Laptop: die Wolke steht rechts neben der Spalte, nie darüber
+      const chat = W > 860 && document.body.classList.contains('chat-offen') ? sichtbar(document.getElementById('chat')) : null;
+      if (spalte) links = Math.max(links, spalte.right + 16);
+      if (spalte && W <= 860) rechts = W - 8;
       if (chat) rechts = Math.min(rechts, chat.left - 16);
-      // Seitenanzeigen nehmen nur einen Teil der Höhe ein: ist neben ihnen zu wenig Platz, die Wolke mittig darüber
-      if (rechts - links < 420) { links = 8; rechts = (chat ? chat.left - 16 : W - 8); }
     }
     return { links: Math.round(links), oben: Math.round(oben), breite: Math.max(200, Math.round(rechts - links)), hoehe: Math.max(220, Math.round(unten - oben)) };
   }
@@ -85,10 +86,10 @@ const Buehne = (() => {
   if (window.visualViewport) visualViewport.addEventListener('resize', spaeter);
   addEventListener('studio-layout', () => { spaeter(); setTimeout(spaeter, 320); });   // nach der Chat-Animation nachmessen
   document.addEventListener('studio:daten', spaeter);
-  // Seitenanzeigen, Kurzleiste, Eingabe und Chat ändern ihre Größe auch ohne Fenster-Ereignis (Inhalte, Tastatur)
+  // Linke Spalte, Eingabe und Chat ändern ihre Größe auch ohne Fenster-Ereignis (Inhalte, Tastatur)
   if (window.ResizeObserver) {
     const ro = new ResizeObserver(spaeter);
-    for (const id of ['hudLinks', 'hudRechts', 'hudLeiste', 'eingabeDock', 'chat', 'banner']) { const e = document.getElementById(id); if (e) ro.observe(e); }
+    for (const id of ['hudLinks', 'eingabeDock', 'chat', 'banner']) { const e = document.getElementById(id); if (e) ro.observe(e); }
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { zuletzt = ''; spaeter(); });
 

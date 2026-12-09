@@ -65,6 +65,15 @@ const DemoZentrale = (() => {
   const KATALOG = window.DEMO_KATALOG || { version: 'leer', bereiche: [] };
   const katalogAgent = (id) => { for (const b of KATALOG.bereiche) { const a = b.agenten.find((x) => x.id === id); if (a) return { ...a, bereichName: b.name }; } return null; };
 
+  /** Nur für Vorführung und Tests: alles ruht – laufende Aufträge und Sitzungen enden, kein Agent arbeitet. */
+  function ruhe() {
+    for (const a of z.auftraege) if (['geplant', 'laeuft', 'prueft'].includes(a.status)) { a.status = 'fertig'; for (const s of a.schritte || []) if (s.status === 'arbeitet') s.status = 'fertig'; }
+    for (const s of z.sitzungen) if (s.status === 'laeuft') { s.status = 'fertig'; s.ergebnis = s.ergebnis || 'Demo: beendet'; }
+    for (const id of Object.keys(z.aktiveAgenten)) delete z.aktiveAgenten[id];
+    ereignis('auftrag');
+    return true;
+  }
+
   /** Nur für Vorführung und Tests: ein Team arbeitet sofort und bleibt aktiv (kein Ablauf, keine Ergebnisse). */
   function teamVorfuehren({ titel = 'Vorführung', ablauf = 'parallel', schritte = [] } = {}) {
     const auftrag = { id: 'a' + (nr + 1), titel, ablauf, status: 'laeuft', start: jetzt(), schritte: schritte.map((s) => ({ agentId: s.agentId, name: s.name || (katalogAgent(s.agentId) || {}).name || s.agentId, status: s.status || 'arbeitet', fehler: '', ergebnisId: null })) };
@@ -360,7 +369,7 @@ const DemoZentrale = (() => {
 
   return {
     demoWeltlage, demoThema,
-    bild, teamVorfuehren,
+    bild, teamVorfuehren, ruhe,
     aufruf(methode, pfad, body) {
       if (pfad.startsWith('/api/ereignisse')) {
         // Wie die echte Zentrale: sofort antworten, sobald es etwas Neues gibt (höchstens 2 s warten)

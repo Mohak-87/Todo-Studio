@@ -9,6 +9,11 @@
    Canvas 2D ohne Bibliothek (läuft überall, auch ohne WebGL). Die ruhenden Teile werden je Anordnung einmal
    vorgezeichnet; je Bild kommen nur Funkeln, kreisende Agenten, Synapsen und der MO-Kern dazu (höchstens 30 Bilder/s,
    nur solange sichtbar). Bei „Bewegung reduzieren“ steht die Wolke still.
+   Synapsen-Strom (12/2026, wie die 3D-Wolke): In Ruhe sind die Fasern vom Kern zu den Haufen nur feine, dunkle Fäden.
+   Nur Bahnen arbeitender Bereiche und Agenten (aktive Agenten, Teams, laufende Sitzungen) leuchten; auf ihnen laufen
+   kurze, helle Nervenimpulse mit Nachglühen in unregelmäßigem Takt (GehirnForm3D.puls) – von MO zum Bereich, zum
+   arbeitenden Agenten und zurück; ein Team über beide Hälften schickt den Strom über eine Brücke durch den Mittelspalt.
+   Endet die Arbeit, klingt das Leuchten in knapp 2 s aus. Bei „Bewegung reduzieren“ leuchten die Bahnen ruhig.
    Bedienung, Namen und Bildschirmleser-Texte liegen als Knöpfe darüber (web/gehirn.js) – die Wolke ist nur Bild
    (aria-hidden). Daten: Wolke.setze(ort, { a: Anordnung, bereiche, teams, hell }) aus gehirn.js. */
 'use strict';
@@ -18,8 +23,11 @@ const Wolke = (() => {
   const bewegungAus = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const quellen = new Map();     // ort -> { a, bereiche: Map, teams, hell, schluessel }
   const vorrat = new Map();      // Schlüssel der Anordnung -> vorgezeichnete Wolke
+  const aufraeumen = new Map();  // ort -> Zeitgeber zum Entfernen ausgeklungener Strom-Bahnen
   const dpr = () => Math.min(2, window.devicePixelRatio || 1);
-  const optionen = { schilde: true };   // schilde: false nur für Prüf-Fotos der Silhouette ohne Beschriftung
+  // schilde: false nur für Prüf-Fotos der Silhouette ohne Beschriftung; Messungen: zeit = feste Zeit (Funkeln und
+  // Kreisen stehen, der Strom läuft weiter), ohneFasern = Wolke ohne die Ruhe-Fäden (was tragen sie selbst bei?)
+  const optionen = { schilde: true, zeit: null, ohneFasern: false };
 
   // ---------- Zufall und Rauschen (reproduzierbar: dieselbe Anordnung ergibt dieselbe Wolke) ----------
   function zufall(saat) {
@@ -47,14 +55,16 @@ const Wolke = (() => {
       links: hex('#2fb3b5'), rechts: hex('#e8784a'), mitte: hex('#8a93a5'), weiss: [255, 255, 255],
       glowLinks: hex('#6fd3d5'), glowRechts: hex('#ffa070'), glowMitte: hex('#e6e9f0'),
       staub: [4, 5, 10], sterne: hex('#cfd9ee'), halo: hex('#7c4dff'), kern: hex('#fff4ff'),
-      mischen: 'lighter', gasAlpha: [0.05, 0.055], kornAlpha: [0.28, 0.5], staubAlpha: 0.34, spaltAlpha: 0.9, schildAlpha: 0.8
+      mischen: 'lighter', gasAlpha: [0.05, 0.055], kornAlpha: [0.28, 0.5], staubAlpha: 0.34, spaltAlpha: 0.9, schildAlpha: 0.8,
+      faserRuhe: [5, 5, 11], ruheAlpha: 0.4, stromLinks: hex('#a2f5f7'), stromRechts: hex('#ffc9a8'), stromMitte: hex('#ece4ff'), puls: [255, 255, 255]
     },
     hell: {
       stufen: ['#b9a2f7', '#a78bfa', '#9673f0', '#8a6de0', '#7f72d0'].map(hex),
       links: hex('#2a9a9c'), rechts: hex('#dc7445'), mitte: hex('#8a93a5'), weiss: [255, 255, 255],
       glowLinks: hex('#1a7375'), glowRechts: hex('#b44a1f'), glowMitte: hex('#5a6375'),
       staub: hex('#f6f7fa'), sterne: hex('#5b6476'), halo: hex('#8b6fe0'), kern: hex('#ffffff'),
-      mischen: 'source-over', gasAlpha: [0.1, 0.17], kornAlpha: [0.35, 0.45], staubAlpha: 0.36, spaltAlpha: 0.95, schildAlpha: 0.5
+      mischen: 'source-over', gasAlpha: [0.1, 0.17], kornAlpha: [0.35, 0.45], staubAlpha: 0.36, spaltAlpha: 0.95, schildAlpha: 0.5,
+      faserRuhe: hex('#77738a'), ruheAlpha: 0.2, stromLinks: hex('#03595b'), stromRechts: hex('#952d0b'), stromMitte: hex('#3a1c84'), puls: hex('#120028')
     }
   };
   const seitenFarbe = (P, sd) => sd === 'links' ? P.links : sd === 'rechts' ? P.rechts : P.mitte;
@@ -173,8 +183,13 @@ const Wolke = (() => {
       const ctrl = { x: a.mo.x + dx * 0.5 - dy / l * (z - 0.5) * l * 0.35, y: a.mo.y + dy * 0.5 + dx / l * (z - 0.5) * l * 0.35 };
       arme.set(kn.id, ctrl);
       const farbe = hell ? glowFarbe(P, b) : mische(glowFarbe(P, b), P.stufen[2], 0.35);
-      g.strokeStyle = rgba(farbe, hell ? 0.13 : 0.1); g.lineWidth = 1;
-      g.beginPath(); g.moveTo(a.mo.x, a.mo.y); g.quadraticCurveTo(ctrl.x, ctrl.y, kn.px, kn.py); g.stroke();
+      // Ruhe: ein feiner, dunkler Faden (fügt kein Licht hinzu) – leuchten tut er erst, wenn Strom fließt
+      if (!q.ohneFasern) {
+        g.save(); g.globalCompositeOperation = 'source-over';
+        g.strokeStyle = rgba(P.faserRuhe, P.ruheAlpha); g.lineWidth = 0.8;
+        g.beginPath(); g.moveTo(a.mo.x, a.mo.y); g.quadraticCurveTo(ctrl.x, ctrl.y, kn.px, kn.py); g.stroke();
+        g.restore();
+      }
       for (let i = 0; i < 12; i++) {
         const t = 0.25 + rnd() * 0.7, u = 1 - t;
         const x = u * u * a.mo.x + 2 * u * t * ctrl.x + t * t * kn.px + (rnd() - 0.5) * 8, y = u * u * a.mo.y + 2 * u * t * ctrl.y + t * t * kn.py + (rnd() - 0.5) * 8;
@@ -237,11 +252,12 @@ const Wolke = (() => {
   }
   function holeVorrat(q) {
     if (!q.schluessel) q.schluessel = schluesselVon(q);
-    let v = vorrat.get(q.schluessel);
+    const schl = q.schluessel + (optionen.ohneFasern ? '|ohneFasern' : '');
+    let v = vorrat.get(schl);
     if (!v) {
       if (vorrat.size > 6) vorrat.delete(vorrat.keys().next().value);
-      v = vorzeichnen(q);
-      vorrat.set(q.schluessel, v);
+      v = vorzeichnen({ ...q, ohneFasern: optionen.ohneFasern });
+      vorrat.set(schl, v);
     }
     return v;
   }
@@ -252,6 +268,93 @@ const Wolke = (() => {
     const grad = g.createRadialGradient(x, y, 0, x, y, r);
     grad.addColorStop(0, rgba(farbe, al)); grad.addColorStop(0.35, rgba(farbe, al * 0.45)); grad.addColorStop(1, rgba(farbe, 0));
     g.fillStyle = grad; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+
+  // ---------- Synapsen-Strom ----------
+  const uhr = () => (performance.now() - start) / 1000;
+  const glatt01 = (a, b, x) => glatt(a, b, x);
+  /** Bahnen mit Strom (Schlüssel → { art: 'arm'|'agent'|'team', … }) aus den Live-Daten einer Wolke */
+  function stromSoll(q) {
+    const soll = new Map();
+    const sitz = new Set((q.sitzungen || []).map((x) => x.bereich).filter(Boolean));
+    for (const b of q.bereiche.values()) {
+      const arbeitend = b.agenten.filter((x) => x.status === 'arbeitet' || (x.unterListe || []).some((u) => u.status === 'arbeitet'));
+      if (b.aktiv > 0 || arbeitend.length || sitz.has(b.id)) soll.set('arm:' + b.id, { art: 'arm', id: b.id });
+      // die 9 sichtbaren Lichtpunkte je Haufen (vorzeichnen) – arbeitende darunter bekommen eine eigene Bahn
+      for (const x of arbeitend) if (b.agenten.indexOf(x) < 9) soll.set('ag:' + x.id, { art: 'agent', id: b.id, agent: x.id });
+    }
+    for (const t of (q.teams || []).filter((x) => x.ueberBeide)) {
+      const L = t.bereiche.filter((id) => (q.bereiche.get(id) || {}).seite === 'links'), R = t.bereiche.filter((id) => (q.bereiche.get(id) || {}).seite === 'rechts');
+      for (const a of L) for (const b of R) soll.set('team:' + a + '|' + b, { art: 'team', a, b });
+    }
+    return soll;
+  }
+  /** Ein- und Ausklingen fortschreiben (wie in der 3D-Wolke): neu = seit jetzt, beendet = bis jetzt, nach 1,9 s weg */
+  function stromFortschreiben(q, alt) {
+    const jetzt = uhr(), still = bewegungAus.matches;
+    const neu = new Map();
+    for (const [k, x] of stromSoll(q)) {
+      const vorher = alt && alt.get(k);
+      neu.set(k, { ...x, seit: still ? -100 : vorher && vorher.bis > 1e8 ? vorher.seit : jetzt, bis: 1e9 });
+    }
+    if (alt && !still) for (const [k, x] of alt) if (!neu.has(k) && (x.bis > 1e8 || jetzt - x.bis < 1.9)) neu.set(k, { ...x, bis: x.bis > 1e8 ? jetzt : x.bis });
+    return neu;
+  }
+  /** Geometrie einer Bahn: Anfang, Kontrollpunkt, Ende (px) und Farbe */
+  function bahnLage(x, q, v, sternLage) {
+    const a = q.a, P = v.P;
+    const h = v.haufen.find((y) => y.kn.id === (x.art === 'team' ? x.a : x.id));
+    if (!h) return null;
+    if (x.art === 'arm') return h.arm ? { A: a.mo, K: h.arm, B: { x: h.kn.px, y: h.kn.py }, farbe: h.b && (h.b.misch || h.b.seite === 'mitte') ? P.stromMitte : h.b && h.b.seite === 'links' ? P.stromLinks : P.stromRechts } : null;
+    if (x.art === 'agent') {
+      const s = sternLage.get(x.agent); if (!s) return null;
+      const A = { x: h.kn.px, y: h.kn.py };
+      return { A, K: { x: (A.x + s.x) / 2, y: (A.y + s.y) / 2 }, B: s, farbe: h.b && h.b.seite === 'links' ? P.stromLinks : P.stromRechts, kurz: true };
+    }
+    const g = v.haufen.find((y) => y.kn.id === x.b);
+    if (!g) return null;
+    // über die Brücke: durch den Mittelspalt knapp unter MO (wie der Balken)
+    return { A: { x: h.kn.px, y: h.kn.py }, K: { x: a.mo.x, y: Math.max(h.kn.py, g.kn.py, a.mo.y) + a.mo.d * 2.6 }, B: { x: g.kn.px, y: g.kn.py }, farbe: P.stromMitte };
+  }
+  const aufKurve = (L, u) => { const w = 1 - u; return { x: w * w * L.A.x + 2 * w * u * L.K.x + u * u * L.B.x, y: w * w * L.A.y + 2 * w * u * L.K.y + u * u * L.B.y }; };
+  function stromZeichnen(g, q, v, sternLage) {
+    if (!q.strom || !q.strom.size) return;
+    const P = v.P, still = bewegungAus.matches, jetzt = uhr(), F3 = window.GehirnForm3D;
+    g.save();
+    g.globalCompositeOperation = q.hell ? 'source-over' : 'lighter';
+    g.lineCap = 'round';
+    let pulse = 0;
+    for (const [k, x] of q.strom) {
+      const L = bahnLage(x, q, v, sternLage); if (!L) continue;
+      const stufe = still ? 1 : glatt01(x.seit, x.seit + 0.6, jetzt) * (1 - glatt01(x.bis, x.bis + 1.8, jetzt));
+      if (stufe < 0.01) continue;
+      // Grundlinie: hell genug für 3:1 (dunkel) bzw. kräftig dunkel (hell)
+      g.strokeStyle = rgba(L.farbe, 0.92 * stufe); g.lineWidth = L.kurz ? 1.6 : 2;
+      g.beginPath(); g.moveTo(L.A.x, L.A.y); g.quadraticCurveTo(L.K.x, L.K.y, L.B.x, L.B.y); g.stroke();
+      if (still || !F3) continue;
+      // Nervenimpulse: kurze, helle Pulse mit Nachglühen, unregelmäßiger Takt (zwei Pulszüge, hin und zurück)
+      const saat = streuwert(k), N = L.kurz ? 10 : 28;
+      let vorher = aufKurve(L, 0);
+      for (let i = 1; i <= N; i++) {
+        const u = i / N, p = aufKurve(L, u), st = F3.puls(u - 0.5 / N, jetzt, saat);
+        if (st > 0.04) {
+          g.strokeStyle = rgba(mische(L.farbe, P.puls, Math.min(1, st * 0.85)), Math.min(1, st) * stufe); g.lineWidth = 2 + st * 2.2;
+          g.beginPath(); g.moveTo(vorher.x, vorher.y); g.lineTo(p.x, p.y); g.stroke();
+        }
+        vorher = p;
+      }
+      for (let zug = 0; zug < 2; zug++) {   // heller Kopf jedes Pulses
+        const { tempo, versatz } = F3.pulsTakt(saat, zug), ph = jetzt * tempo + versatz, runde = Math.floor(ph);
+        if (F3.pulsZufall(runde + saat * 101 + zug * 13) < 0.3) continue;
+        const kopf = (ph - runde) * 1.5 - 0.25;
+        if (kopf < 0 || kopf > 1) continue;
+        const p = aufKurve(L, zug ? 1 - kopf : kopf);
+        leuchtPunkt(g, p.x, p.y, L.kurz ? 4 : 6, q.hell ? mische(L.farbe, P.puls, 0.5) : P.puls, 0.95 * stufe);
+        pulse++;
+      }
+    }
+    g.restore();
+    q.pulseZuletzt = pulse;
   }
 
   function bildZeichnen(canvas, q, t) {
@@ -275,19 +378,10 @@ const Wolke = (() => {
     }
 
     const mo = a.mo;
-    // Synapsen: leuchtende Bögen vom Kern zu jedem arbeitenden Haufen, auf denen Signale wandern
-    for (const h of v.haufen) {
-      if (!h.b || !h.b.aktiv || !h.arm) continue;
-      const farbe = glowFarbe(P, h.b);
-      const flackern = 0.8 + Math.sin(t * 7 + streuwert(h.kn.id) * 10) * 0.2;
-      g.strokeStyle = rgba(farbe, (hell ? 0.55 : 0.5) * flackern); g.lineWidth = 1.6;
-      g.beginPath(); g.moveTo(mo.x, mo.y); g.quadraticCurveTo(h.arm.x, h.arm.y, h.kn.px, h.kn.py); g.stroke();
-      for (let i = 0; i < 3; i++) {
-        const u = bewegungAus.matches ? (i + 0.5) / 3 : (t * 0.5 + i / 3 + streuwert(h.kn.id)) % 1, w = 1 - u;
-        const x = w * w * mo.x + 2 * w * u * h.arm.x + u * u * h.kn.px, y = w * w * mo.y + 2 * w * u * h.arm.y + u * u * h.kn.py;
-        leuchtPunkt(g, x, y, 5, hell ? farbe : P.weiss, Math.sin(u * Math.PI) * 0.95);
-      }
-    }
+    // Synapsen-Strom: erst die Lage der kreisenden Agenten (Bahnen zu arbeitenden Agenten folgen ihnen), dann die Bahnen
+    const sternLage = new Map();
+    for (const h of v.haufen) for (const st of h.sterne) if (st.id) { const w = st.winkel + t * st.tempo; sternLage.set(st.id, { x: h.kn.px + Math.cos(w) * st.radius, y: h.kn.py + Math.sin(w) * st.radius * 0.8 }); }
+    stromZeichnen(g, q, v, sternLage);
 
     // Sternhaufen: Agenten als Lichtpunkte, die langsam kreisen; aktive Haufen pulsieren heller
     for (const h of v.haufen) {
@@ -338,7 +432,7 @@ const Wolke = (() => {
     if (!still && jetzt - letztes < 32) return;
     letztes = jetzt;
     zaehler++;
-    const t = still ? 4 : (jetzt - start) / 1000;
+    const t = optionen.zeit != null ? optionen.zeit : still ? 4 : (jetzt - start) / 1000;
     for (const c of document.querySelectorAll('canvas.gh-wolke')) {
       const q = quellen.get(c.dataset.ort);
       if (!q) continue;
@@ -349,7 +443,7 @@ const Wolke = (() => {
       }
       if (!sichtbar.get(c)) continue;
       const moEl = c.parentElement && c.parentElement.querySelector('.gh-mo');
-      const signatur = q.schluessel + '|' + q.aktivSig + '|' + (moEl ? moEl.className : '') + '|' + optionen.schilde;
+      const signatur = q.schluessel + '|' + q.aktivSig + '|' + (moEl ? moEl.className : '') + '|' + optionen.schilde + '|' + optionen.ohneFasern + '|' + optionen.zeit;
       if (still && c.dataset.gezeichnet === signatur) continue;   // stehende Wolke: nur bei Änderungen neu
       try { bildZeichnen(c, q, t); c.dataset.gezeichnet = signatur; } catch (err) { if (!c.dataset.fehler) { c.dataset.fehler = '1'; console.error('Agenten-Wolke:', err); } }
     }
@@ -357,11 +451,16 @@ const Wolke = (() => {
   requestAnimationFrame(schleife);
 
   /** Daten einer Wolke (ort: „team“ oder „buehne“) – aus gehirn.js beim Zeichnen der Fläche */
-  function setze(ort, { a, bereiche, teams, hell }) {
-    const q = { a, bereiche: new Map(bereiche.map((b) => [b.id, b])), teams: teams || [], hell: !!hell, schluessel: '' };
+  function setze(ort, { a, bereiche, teams, sitzungen, hell }) {
+    const q = { a, bereiche: new Map(bereiche.map((b) => [b.id, b])), teams: teams || [], sitzungen: sitzungen || [], hell: !!hell, schluessel: '' };
     q.schluessel = schluesselVon(q);
-    q.aktivSig = bereiche.map((b) => b.aktiv + ':' + b.agenten.filter((x) => x.status === 'arbeitet').length).join(',');
+    q.aktivSig = bereiche.map((b) => b.aktiv + ':' + b.agenten.filter((x) => x.status === 'arbeitet').length).join(',') + '|' + q.teams.map((t) => t.id + (t.ueberBeide ? '+' : '')).join(',') + '|' + q.sitzungen.map((x) => x.bereich).join(',');
+    const alt = quellen.get(ort);
+    q.strom = stromFortschreiben(q, alt && alt.strom);
     quellen.set(ort, q);
+    // Ausgeklungene Bahnen nach 2 s entfernen (bei „Bewegung reduzieren“ sofort – dort gibt es kein Ausklingen)
+    clearTimeout(aufraeumen.get(ort));
+    if ([...q.strom.values()].some((x) => x.bis < 1e8)) aufraeumen.set(ort, setTimeout(() => { if (quellen.get(ort) === q) q.strom = stromFortschreiben(q, q.strom); }, 2000));
     // Neue Fläche sofort zeichnen (nicht erst im nächsten Bild – kein Aufblitzen beim Neuzeichnen)
     requestAnimationFrame(() => { for (const c of document.querySelectorAll(`canvas.gh-wolke[data-ort="${ort}"]`)) if (!c.dataset.gezeichnet) { try { bildZeichnen(c, q, bewegungAus.matches ? 4 : (performance.now() - start) / 1000); } catch (e) { /* Schleife meldet */ } } });
   }
@@ -373,6 +472,26 @@ const Wolke = (() => {
     return { canvas: c, a: q.a, hell: q.hell };
   }
 
-  return { setze, messen, optionen, get anzahl() { return quellen.size; }, PALETTE };
+  /** Für Prüfungen: Bahnen mit Strom (aktiv = leuchtet gerade, ausklingend) und Pulsköpfe im letzten Bild */
+  function zustand(ort) {
+    const q = quellen.get(ort); if (!q) return null;
+    const l = [...(q.strom || new Map())].map(([k, x]) => ({ k, art: x.art, id: x.id || x.a, agent: x.agent || '', b: x.b || '', aktiv: x.bis > 1e8 }));
+    return { bahnen: l.filter((x) => x.aktiv), ausklingend: l.filter((x) => !x.aktiv).length, pulse: q.pulseZuletzt || 0, bereiche: [...new Set(l.filter((x) => x.aktiv).map((x) => x.id))], anordnung: Math.round(streuwert(q.schluessel) * 1e9) };
+  }
+  /** Für Prüfungen: Mitte und Querrichtung (px) jeder MO-Faser (Arm) und jeder Team-Brücke, mit aktiv = führt Strom */
+  function pruefpunkte(ort) {
+    const q = quellen.get(ort); if (!q) return null;
+    const v = holeVorrat(q), r = [];
+    const aktiv = new Set([...(q.strom || new Map()).entries()].filter(([, x]) => x.bis > 1e8).map(([k]) => k));
+    // je Bahn fünf Messstellen (30 … 78 % des Wegs), jede mit Querrichtung – einzelne Stellen unter einem Namensschild
+    // oder im MO-Schein verfälschen so nicht das Ergebnis
+    const stelle = (L, u) => { const m = aufKurve(L, u), a = aufKurve(L, u - 0.02), b = aufKurve(L, u + 0.02), tl = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: m.x, y: m.y, nx: -(b.y - a.y) / tl, ny: (b.x - a.x) / tl }; };
+    const lage = (L, k, art, id) => r.push({ k, art, id, ...stelle(L, 0.62), proben: [0.3, 0.42, 0.54, 0.66, 0.78].map((u) => stelle(L, u)), aktiv: aktiv.has(k), laenge: Math.hypot(L.B.x - L.A.x, L.B.y - L.A.y) });
+    for (const h of v.haufen) if (h.arm && h.b) lage({ A: q.a.mo, K: h.arm, B: { x: h.kn.px, y: h.kn.py } }, 'arm:' + h.kn.id, 'arm', h.kn.id);
+    for (const [k, x] of q.strom || []) if (x.art === 'team') { const L = bahnLage(x, q, v, new Map()); if (L) lage(L, k, 'team', x.a); }
+    return { fasern: r, mo: { x: q.a.mo.x, y: q.a.mo.y, d: q.a.mo.d } };
+  }
+
+  return { setze, messen, zustand, pruefpunkte, optionen, get anzahl() { return quellen.size; }, PALETTE };
 })();
 window.Wolke = Wolke;

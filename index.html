@@ -16,7 +16,7 @@
 </head>
 <body>
   <div class="weltraum" aria-hidden="true"></div>
-  <!-- MO-Startseite: die Agenten-Wolke in Gehirnform (web/buehne.js + web/gehirn.js; 3D: web/wolke3d.js, ohne WebGL: web/wolke.js) im freien Platz zwischen Kopf, Seitenanzeigen und Eingabe -->
+  <!-- MO-Startseite: die Agenten-Wolke in Gehirnform (web/buehne.js + web/gehirn.js; 3D: web/wolke3d.js, ohne WebGL: web/wolke.js) im freien Platz rechts neben der linken Spalte (Handy: darunter), zwischen Kopf, Chat und Eingabe -->
   <div class="buehne" id="buehne"></div>
 
   <header class="kopf glas">
@@ -36,10 +36,8 @@
 
   <div class="banner" id="banner" hidden></div>
 
-  <!-- Seitenanzeigen um die Agenten-Wolke (Laptop: links/rechts, Handy: Leiste unter dem Kopf) -->
-  <aside class="hud hud-links" id="hudLinks" aria-label="Lage"></aside>
-  <aside class="hud hud-rechts" id="hudRechts" aria-label="Team und System"></aside>
-  <nav class="hud-leiste" id="hudLeiste" aria-label="Kurzüberblick"></nav>
+  <!-- Linke Spalte der Startseite: Lage, Team, System untereinander (Laptop/Tablet links neben der Wolke, Handy oben darüber) -->
+  <aside class="hud hud-spalte" id="hudLinks" aria-label="Lage, Team und System"></aside>
 
   <section class="schublade glas" id="schublade" hidden aria-labelledby="schubladeTitel">
     <div class="schublade-kopf">

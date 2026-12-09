@@ -24,6 +24,13 @@
   /* Oberkante der Eingabeleiste über dem unteren Rand – jarvis.js misst sie genau nach (Textfeld wächst, Tastatur) */
   --eingabe-oben: calc(var(--dock-h) + 92px + env(safe-area-inset-bottom));
   --unten: calc(var(--eingabe-oben) + 12px); /* Unterkante für Chat, Schublade, Seitenanzeigen */
+  /* Linke Spalte der MO-Startseite (Lage · Team · System) */
+  --hud-rand: 16px;      /* linke Kante */
+  --hud-breite: 262px;
+  --hud-abstand: 10px;   /* zwischen den Bereichen */
+  --hud-innen: 12px 14px;
+  --hud-grund: rgba(14, 16, 22, .42);
+  --ziel-min: 44px;      /* kleinste Tippfläche */
   color-scheme: dark;
 }
 
@@ -405,8 +412,9 @@ body.chat-offen .chat-knopf { opacity: 0; transform: scale(.7); pointer-events: 
 .chat-knopf .zaehler[hidden] { display: none; }
 
 /* Handy & Tablet hochkant: Agenten-Gehirn oben, Chat als Panel unten, Schublade über allem */
+@media (min-width: 600px) and (max-width: 1180px) { :root { --hud-breite: 240px; } }
 @media (max-width: 860px) {
-  :root { --kopf-h: 56px; --dock-h: 60px; }
+  :root { --kopf-h: 56px; --dock-h: 60px; --hud-rand: 8px; }
   .kopf { left: 8px; right: 8px; padding: 0 6px 0 14px; }
   .marke p, .pille .lang { display: none; }
   .pille .kurz { display: inline; }
@@ -440,7 +448,7 @@ body.chat-offen .chat-knopf { opacity: 0; transform: scale(.7); pointer-events: 
   .eingabe-dock { left: 8px; right: 8px; width: auto; transform: none; bottom: calc(var(--dock-h) + 14px + env(safe-area-inset-bottom)); border-radius: 16px; }
   .eingabe { padding: 6px; }
   body.tastatur-offen .eingabe-dock { bottom: calc(var(--tastatur, 0px) + 6px); }
-  body.tastatur-offen .dock, body.tastatur-offen .hud-leiste { display: none; }
+  body.tastatur-offen .dock, body.tastatur-offen .hud { display: none; }
 }
 @media (min-width: 861px) and (max-width: 1180px) {
   .schublade { width: min(440px, calc(100vw - 480px)); }
@@ -464,15 +472,17 @@ body.chat-offen .chat-knopf { opacity: 0; transform: scale(.7); pointer-events: 
 .briefkasten-hinweis { display: block; margin-bottom: 4px; font-size: .72rem; color: var(--text-3); }
 .nachricht.wartend { opacity: .75; border-style: dashed; }
 
-/* Seitenanzeigen um das Agenten-Gehirn (HUD) – Laptop links/rechts, Handy als Leiste */
-.hud { position: fixed; z-index: 6; top: calc(var(--kopf-h) + 24px + env(safe-area-inset-top)); bottom: var(--unten);
-  width: 262px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; pointer-events: none; transition: opacity .25s ease, transform .25s ease; }
-.hud-links { left: 16px; }
-.hud-rechts { right: 16px; }
-.hud-panel { pointer-events: auto; padding: 10px 14px 12px; border-radius: 16px; background: rgba(14, 16, 22, .42); flex: none; }
+/* Linke Spalte der MO-Startseite (HUD): Lage · Team · System untereinander, gemeinsame linke Kante, gleiche Breite,
+   gleicher Innenabstand und gleiche Abstände – Laptop und Tablet links neben der Agenten-Wolke, Handy oben über der Wolke.
+   Maße als Studio-Tokens (:root): --hud-rand, --hud-breite, --hud-abstand, --hud-innen, --ziel-min */
+.hud { position: fixed; z-index: 6; left: var(--hud-rand); top: calc(var(--kopf-h) + 24px + env(safe-area-inset-top)); bottom: var(--unten);
+  width: var(--hud-breite); display: flex; flex-direction: column; gap: var(--hud-abstand); overflow: hidden auto; overscroll-behavior: contain;
+  scrollbar-width: none; pointer-events: none; transition: opacity .25s ease, transform .25s ease; }
+.hud::-webkit-scrollbar { display: none; }
+.hud-panel { pointer-events: auto; padding: var(--hud-innen); border-radius: var(--radius-klein); background: var(--hud-grund); flex: none; margin: 0; min-width: 0; }
 .hud-panel[data-ziel]:not([data-ziel=""]) { cursor: pointer; }
 .hud-panel[data-ziel]:not([data-ziel=""]):hover { border-color: var(--kante-hell); }
-.hud-panel header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px;
+.hud-panel header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; min-height: 20px;
   font-size: .66rem; letter-spacing: .18em; text-transform: uppercase; color: var(--text-3); }
 .hud-zahl { font: 600 .95rem/1 ui-monospace, Consolas, monospace; color: var(--text); letter-spacing: 0; text-transform: none; }
 .hud-zahl small { font: .68rem system-ui, sans-serif; color: var(--text-3); }
@@ -487,9 +497,9 @@ body.chat-offen .chat-knopf { opacity: 0; transform: scale(.7); pointer-events: 
 .hud-leise { color: var(--text-3); font-size: .72rem; margin: 4px 0 0; }
 .hud-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .8rem; }
 .hud-liste + .hud-liste { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .06); }
-.hud-liste li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.hud-liste li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; min-width: 0; }
 .hud-liste li > span { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
-.hud-liste li b { flex: none; font: 500 .72rem ui-monospace, Consolas, monospace; color: var(--text-3); }
+.hud-liste li b { flex: none; margin-left: auto; font: 500 .72rem ui-monospace, Consolas, monospace; color: var(--text-3); }
 .hud-liste li.leise > span { color: var(--text-3); }
 .punkt { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
 .punkt.termin { background: #93c5fd; } .punkt.aufgabe { background: var(--text); } .punkt.ok { background: var(--ok); }
@@ -497,38 +507,62 @@ body.chat-offen .chat-knopf { opacity: 0; transform: scale(.7); pointer-events: 
 .punkt.aktiv { background: var(--ok); animation: pulsieren 1.6s ease-in-out infinite; }
 @keyframes pulsieren { 50% { opacity: .35; } }
 .hud-kennzahlen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
-.hud-kennzahlen div { text-align: center; padding: 6px 2px; border-radius: 10px; background: rgba(255, 255, 255, .04); }
+.hud-kennzahlen div { text-align: center; padding: 6px 2px; border-radius: 10px; background: rgba(255, 255, 255, .04); min-width: 0; }
 .hud-kennzahlen b { display: block; font: 500 1.2rem/1.1 ui-monospace, Consolas, monospace; }
-.hud-kennzahlen small { font-size: .62rem; color: var(--text-3); }
+.hud-kennzahlen small { display: block; font-size: .62rem; color: var(--text-3); white-space: nowrap; }
 .hud-kennzahlen .warn b { color: var(--warn); }
-/* Platz machen: Schublade (links) und Chat (rechts) haben Vorrang */
-body:has(#schublade:not([hidden])) .hud-links { opacity: 0; transform: translateX(-20px); visibility: hidden; }
-/* Chat offen: Team und System wandern als zweite Spalte nach links, statt hinter dem Chat zu verschwinden */
-body.chat-offen .hud-rechts { right: auto; left: calc(16px + 262px + 10px); animation: hudRein .25s ease-out; }
-@keyframes hudRein { from { opacity: 0; transform: translateX(-12px); } }
-body.chat-offen:has(#schublade:not([hidden])) .hud-rechts { opacity: 0; visibility: hidden; }
-body.hud-aus .hud, body.hud-aus .hud-leiste { display: none; }
-.hud-leiste { display: none; }
-@media (max-height: 640px) { .hud-panel:nth-child(3) { display: none; } }
-@media (min-width: 861px) and (max-width: 1180px) { .hud { width: 220px; } .hud-uhr { font-size: 1.7rem; } body.chat-offen .hud-rechts { left: calc(16px + 220px + 10px); } }
-/* Zu schmal für zwei Spalten neben dem Chat: dann ausblenden wie bisher */
-@media (min-width: 861px) and (max-width: 1000px) { body.chat-offen .hud-rechts { opacity: 0; visibility: hidden; } }
-@media (max-width: 860px) {
-  .hud { display: none; }
-  .hud-leiste { display: flex; position: fixed; z-index: 7; left: 8px; right: 8px; top: calc(var(--kopf-h) + 18px + env(safe-area-inset-top));
-    gap: 6px; overflow-x: auto; scrollbar-width: none; }
-  .hud-leiste::-webkit-scrollbar { display: none; }
-  .hud-leiste button { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; max-width: 70vw; border-radius: 999px;
-    border: 1px solid var(--kante); background: rgba(14, 16, 22, .55); -webkit-backdrop-filter: var(--unschaerfe); backdrop-filter: var(--unschaerfe);
-    color: var(--text-2); font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hud-leiste button span { color: var(--text); }
-  body:has(#schublade:not([hidden])) .hud-leiste { display: none; }
+/* Platz machen: die Schublade (links) hat Vorrang */
+body:has(#schublade:not([hidden])) .hud { opacity: 0; transform: translateX(-20px); visibility: hidden; }
+body.hud-aus .hud { display: none; }
+/* Laptop schmal mit offenem Chat: zwischen Spalte und Chat bliebe für die Wolke zu wenig Platz – die Spalte tritt zurück */
+@media (min-width: 861px) and (max-width: 1000px) { body.chat-offen .hud { opacity: 0; visibility: hidden; } }
+@media (min-width: 600px) and (max-width: 1180px) { .hud-uhr { font-size: 1.7rem; } .hud-kennzahlen { gap: 4px; } .hud-kennzahlen div { padding: 6px 0; } .hud-kennzahlen small { font-size: .6rem; } }
+/* Handy: dieselbe Reihenfolge untereinander über volle Breite, je Bereich eine flache Zeile mit der Beschriftung links
+   (gemeinsame Inhaltskante), damit die Wolke darunter genug Höhe behält. Einzelheiten: Tipp öffnet Heute bzw. Team. */
+@media (max-width: 599px) {
+  :root { --hud-innen: 6px 12px; }
+  .hud { right: var(--hud-rand); width: auto; top: calc(var(--kopf-h) + 18px + env(safe-area-inset-top)); bottom: auto;
+    max-height: calc(var(--vh, 100vh) - var(--unten) - var(--kopf-h) - 200px); }
+  .hud-panel { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; min-height: var(--ziel-min); }
+  .hud-panel header { display: contents; }
+  .hud-panel header > span { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .hud-kugel { grid-column: 3; grid-row: 1 / span 2; margin: -6px -8px -6px 0; }
+  .hud-panel > :not(header) { grid-column: 2; }
+  .hud-uhr { font-size: 1.15rem; display: inline; }
+  .hud-panel[data-ziel="heute"] { grid-template-columns: 56px auto minmax(0, 1fr) auto; }
+  .hud-panel[data-ziel="heute"] .hud-kugel { grid-column: 4; }
+  .hud-panel[data-ziel="heute"] .hud-uhr { grid-column: 2; grid-row: 1; }
+  .hud-datum { grid-column: 3 !important; grid-row: 1; margin: 0; }
+  .hud-naechst { grid-column: 2 / 4 !important; margin: 0; font-size: .76rem; line-height: 1.3; }
+  .hud-naechst small, .hud-naechst em { display: inline; margin-right: 6px; }
+  .hud-balken, .hud-panel[data-ziel="heute"] .hud-leise { display: none; }
+  .hud-kennzahlen { grid-column: 2 / -1 !important; margin: 0; gap: 4px; }
+  .hud-kennzahlen div { display: flex; align-items: baseline; justify-content: flex-start; gap: 5px; padding: 0; background: none !important; }
+  .hud-kennzahlen b { display: inline; font-size: 1rem; }
+  .hud-kennzahlen small { display: inline; }
+  /* Team: laufende Aufträge auf der Team-Seite; System: nur die Statuspunkte (grün = verbunden, rot = getrennt) */
+  .hud-panel[data-ziel="sitzungen"] .hud-liste, .hud-panel:not([data-ziel]) .hud-liste + .hud-liste { display: none; }
+  .hud-panel:not([data-ziel]) .hud-liste { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+  .hud-panel:not([data-ziel]) .hud-liste li > b, .hud-panel:not([data-ziel]) .hud-liste li:nth-child(n+5) { display: none; }
+}
+/* sehr schmale Handys (320–379 px): jede Zeile bleibt einzeilig – engere Ränder, Datum entfällt (Uhr bleibt) */
+@media (max-width: 379px) {
+  :root { --hud-innen: 6px 10px; }
+  .hud-panel { grid-template-columns: 50px minmax(0, 1fr) auto; column-gap: 8px; }
+  .hud-panel[data-ziel="heute"] { grid-template-columns: 50px auto minmax(0, 1fr) auto; }
+  .hud-panel[data-ziel="heute"] .hud-datum { display: none; }
+  .hud-panel header > span { letter-spacing: .12em; }
+  .hud-panel:not([data-ziel]) .hud-liste { gap: 2px 6px; font-size: .74rem; }
+  .hud-panel:not([data-ziel]) .hud-liste li > span { gap: 5px; }
 }
 
 .erde-knopf { display: inline-flex; align-items: center; justify-content: center; margin-top: 8px; width: 36px; height: 32px; padding: 0; font-size: 1rem; border-radius: 10px; }
 .erde-knopf:focus-visible { outline: 3px solid var(--fokus, #c4b5fd); outline-offset: 2px; }
 
-.hud-jetzt { display: block; color: var(--text-3); font-size: .7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.hud-jetzt { display: block; flex: 1 0 100%; padding-left: 13px; color: var(--text-3); font-size: .7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-liste li:has(.hud-jetzt) { flex-wrap: nowrap; align-items: flex-start; }   /* Zahl bleibt rechts neben dem Titel */
+.hud-liste li > span:has(.hud-jetzt) { flex: 1 1 auto; flex-wrap: wrap; }
+.hud-titel { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Notizen & Dateien (dateien.js) ---------- */
 .unsichtbar { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; left: -9999px; }
@@ -976,21 +1010,23 @@ body[data-iw-thema="hell"] dialog.ab-blatt { --iw-fokus: #5b3fd6; }
 }
 
 /* ───────── MO-Seite: Kugel-Symbol bei „Lage“ ───────── */
-.hud-kugel { pointer-events: auto; width: 32px; height: 32px; margin: -6px -6px -6px 0; border-radius: 10px; border: 1px solid var(--kante); background: var(--glas-hell);
-  display: grid; place-items: center; font-size: 1rem; line-height: 1; letter-spacing: 0; }
-.hud-kugel:hover { border-color: var(--kante-hell); background: rgba(255, 255, 255, .1); }
+.hud-kugel { pointer-events: auto; position: relative; isolation: isolate; flex: none; width: var(--ziel-min); height: var(--ziel-min); margin: -12px -8px -12px 0; padding: 0;
+  border: 0; border-radius: 12px; background: none; display: grid; place-items: center; font-size: 1rem; line-height: 1; letter-spacing: 0; }
+/* Tippfläche 44 × 44 px, sichtbar bleibt das kleine 32-px-Feld */
+.hud-kugel::before { content: ''; position: absolute; inset: 6px; z-index: -1; border-radius: 10px; border: 1px solid var(--kante); background: var(--glas-hell); }
+.hud-kugel:hover::before { border-color: var(--kante-hell); background: rgba(255, 255, 255, .1); }
 .hud-panel header { align-items: center; }
-:is(.hud-kugel, .hud-leiste button, .hud-panel, .dock button, .icon-knopf, .pille, .gespraech-knopf, .mikro, .senden, .chat-knopf):focus-visible {
+:is(.hud-kugel, .hud-panel, .dock button, .icon-knopf, .pille, .gespraech-knopf, .mikro, .senden, .chat-knopf):focus-visible {
   outline: 3px solid var(--fokus, #c4b5fd); outline-offset: 2px; }
 
 /* ───────── Helle Darstellung der MO-Seite (Kopf, Gespräch, Eingabe, Dock, Seitenanzeigen) – Gehirn und Weltraum bleiben dunkel ───────── */
-body[data-thema="hell"] :is(.kopf, .chat, .eingabe-dock, .dock, .hud-panel, .chat-knopf, .agent-karte, .toast, .hud-leiste button) {
+body[data-thema="hell"] :is(.kopf, .chat, .eingabe-dock, .dock, .hud-panel, .chat-knopf, .agent-karte, .toast) {
   --text: #151821; --text-2: #3c4351; --text-3: #576070; --kante: rgba(21, 24, 33, .16); --kante-hell: rgba(21, 24, 33, .3);
   --glas-hell: rgba(21, 24, 33, .05); --akzent: #151821; --akzent-dunkel: #ffffff; --jarvis: #6d28d9; --ok: #15803d; --warn: #a16207; --fehler: #be123c; --fokus: #5b3fd6;
   color: var(--text); color-scheme: light;
 }
 body[data-thema="hell"] :is(.kopf, .chat, .eingabe-dock, .dock, .agent-karte, .chat-knopf) { background: rgba(246, 247, 250, .9); border-color: rgba(21, 24, 33, .14); box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
-body[data-thema="hell"] .hud-panel, body[data-thema="hell"] .hud-leiste button { background: rgba(246, 247, 250, .86); border-color: rgba(21, 24, 33, .14); }
+body[data-thema="hell"] .hud-panel { background: rgba(246, 247, 250, .86); border-color: rgba(21, 24, 33, .14); }
 body[data-thema="hell"] .toast { background: #1d2130; color: #fff; }
 body[data-thema="hell"] .glas::before { background: none; }
 body[data-thema="hell"] .nachricht.jarvis { background: #ffffff; border-color: rgba(21, 24, 33, .12); }

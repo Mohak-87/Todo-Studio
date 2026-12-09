@@ -1,5 +1,5 @@
-/* Todo Studio – Seitenanzeigen um die Agenten-Wolke der MO-Startseite (wie ein Jarvis-HUD).
-   Links: Lage (mit Kugel-Symbol für die Weltkugel). Rechts: Team und System. Handy: eine kompakte Leiste unter dem Kopf.
+/* Todo Studio – linke Spalte der MO-Startseite (wie ein Jarvis-HUD): Lage (mit Kugel-Symbol für die Weltkugel), Team und
+   System untereinander in einem Behälter (#hudLinks). Laptop/Tablet links neben der Agenten-Wolke, Handy kompakt darüber.
    „Heute“ und „Eingang“ stehen nicht mehr auf der MO-Seite – Aufgaben, Termine und Mails sind über das Dock erreichbar.
    Liest nur, was Studio (Google) und Jarvis (Zentrale) ohnehin geladen haben. */
 'use strict';
@@ -8,7 +8,7 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => Studio.esc(s);
   const AN = 'studio.hud';
-  const links = $('#hudLinks'), rechts = $('#hudRechts'), leiste = $('#hudLeiste');
+  const spalte = $('#hudLinks');
   const knopf = $('#knopfHud');
 
   let sichtbar = true;
@@ -68,12 +68,12 @@
       <div class="${freigaben ? 'warn' : ''}"><b>${freigaben}</b><small>Freigaben</small></div></div><ul class="hud-liste">`;
     laufend.slice(0, 3).forEach((a) => {
       const fertig = a.schritte.filter((s) => s.status === 'fertig').length;
-      h += zeile(`<i class="punkt aktiv"></i>${esc(a.titel)}`, `${fertig}/${a.schritte.length}`);
+      h += zeile(`<i class="punkt aktiv"></i><span class="hud-titel">${esc(a.titel)}</span>`, `${fertig}/${a.schritte.length}`);
     });
     sitzungen.slice(0, 2).forEach((s) => {
       const l = s.live || { plan: [] };
       const fertig = l.plan.filter((p) => p.status === 'fertig').length;
-      h += zeile(`<i class="punkt aktiv"></i>${esc(s.titel)}${l.jetzt ? `<small class="hud-jetzt">${esc(l.jetzt)}</small>` : ''}`, s.status === 'wartet' ? 'wartet' : l.plan.length ? `${fertig}/${l.plan.length}` : 'läuft');
+      h += zeile(`<i class="punkt aktiv"></i><span class="hud-titel">${esc(s.titel)}</span>${l.jetzt ? `<small class="hud-jetzt">${esc(l.jetzt)}</small>` : ''}`, s.status === 'wartet' ? 'wartet' : l.plan.length ? `${fertig}/${l.plan.length}` : 'läuft');
     });
     if (!laufend.length && !sitzungen.length) h += zeile('<i class="punkt"></i>Kein Auftrag in Arbeit', null, 'leise');
     return panel('Team', h + '</ul>', 'sitzungen');
@@ -103,28 +103,13 @@
     return panel('System', h, '');
   }
 
-  function leisteHtml(d, z) {
-    const chips = [];
-    if (d) {
-      const n = naechsterTermin(d);
-      chips.push(['termine', '◷', n && n.heute ? n.start + ' ' + esc(n.titel) : 'frei']);
-    }
-    if (z) {
-      const { auftraege: laufend, freigaben } = TeamLogik.kopfzahlen(z);
-      chips.push(['sitzungen', '⌘', laufend + (freigaben ? ' · ' + freigaben + ' frei?' : '')]);
-    }
-    return chips.map(([ziel, icon, text]) => `<button type="button" data-ziel="${ziel}"><span>${icon}</span>${text}</button>`).join('') +
-      '<button type="button" data-kugel="lage" aria-label="Weltkugel mit dem Lagebericht öffnen"><span>🌍</span>Lage</button>';
-  }
-
   function zeichnen() {
     document.body.classList.toggle('hud-aus', !sichtbar);
     knopf.setAttribute('aria-pressed', String(sichtbar));
     if (!sichtbar) return;
     const d = heute(), z = zentrale();
-    links.innerHTML = lageHtml(d);
-    rechts.innerHTML = teamHtml(z) + systemHtml(z);
-    leiste.innerHTML = leisteHtml(d, z);
+    // Reihenfolge fest: Lage, Team, System
+    spalte.innerHTML = lageHtml(d) + teamHtml(z) + systemHtml(z);
   }
 
   function klick(ev) {
@@ -133,10 +118,8 @@
     const el = ev.target.closest('[data-ziel]');
     if (el && el.dataset.ziel) Studio.oeffne(el.dataset.ziel);
   }
-  [links, rechts, leiste].forEach((e) => {
-    e.addEventListener('click', klick);
-    e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); klick(ev); } });
-  });
+  spalte.addEventListener('click', klick);
+  spalte.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); klick(ev); } });
   knopf.addEventListener('click', () => {
     sichtbar = !sichtbar;
     try { localStorage.setItem(AN, sichtbar ? 'an' : 'aus'); } catch (e) { /* egal */ }

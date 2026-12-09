@@ -10,6 +10,7 @@
    - lappen():  Stirn / Scheitel / Schläfe / Hinterhaupt / Kleinhirn / Stamm an einem Punkt.
    - haufen():  Plätze der Bereiche (Sternhaufen) im passenden Lappen ihrer Hälfte (web/gehirnkonfig.js, lappen),
                 Mischbereiche und Neues nahe MO; Agenten (Spezialisten und Unteragenten) als Lichtpunkte im Haufen.
+   - strom():   welche Synapsen gerade Strom führen (arbeitende Agenten, ihr Weg von MO, Brücke, Sitzungen); puls() = Takt
    - netz():    Synapsen zwischen ALLEN Agenten: jeder mit 3–5 nächsten Nachbarn (in seiner Hälfte), dazu Verbindungen
                 zu benachbarten Haufen, alles zusammenhängend; über das Tal nur die Brücke (wie der Balken); feine
                 Fasern von MO zu jedem Haufen. Stufen: 0 kräftig (MO, Brücke) · 1 mittel (zwischen Haufen) · 2 fein.
@@ -433,6 +434,103 @@
     return { kanten, grad, brueckenPaare };
   }
 
+  // ---------- Synapsen-Strom ----------
+  /**
+   * Welche Synapsen führen gerade Strom? Nur die von Agenten und Bereichen, die laut Live-Daten arbeiten – alle anderen
+   * bleiben feine, dunkle Fäden.
+   * h: Ergebnis von haufen() (punkte[].status = 'arbeitet' | …), n: Ergebnis von netz(),
+   * d: { bereiche: [{ id, seite, aktiv }], teams: [{ bereiche, ueberBeide }], sitzungen: [{ bereich }] }
+   * Regeln:
+   *  - jede Kante an einem arbeitenden Agenten (Agent ↔ Agent)
+   *  - die MO-Faser jedes Bereichs mit arbeitenden Agenten oder laufender Sitzung (Agent ↔ MO)
+   *  - der kürzeste Weg im Bereich von der Leitung (dort endet die MO-Faser) zu jedem arbeitenden Agenten – der Strom
+   *    fließt durchgehend von MO bis zum Agenten
+   *  - laufende Sitzung: zusätzlich die Fasern im Bereich an seiner Leitung
+   *  - Team über beide Hälften: die Brücken-Kanten im Nebel-Tal und je ein Bogen zwischen jedem linken und rechten
+   *    Bereich des Teams
+   * Ergebnis: { kanten: [Kanten-Index aufsteigend], grund: Map Index → 'agent'|'mo'|'weg'|'sitzung'|'bruecke',
+   *   boegen: [[idLinks, idRechts]], bereiche: [ids mit Strom] }
+   */
+  function strom(h, n, d) {
+    const P = h.punkte, K = n.kanten;
+    const bereich = new Map(((d && d.bereiche) || []).map((b) => [b.id, b]));
+    const grund = new Map();
+    const an = (e, g) => { if (!grund.has(e)) grund.set(e, g); };
+    const sitz = new Set(((d && d.sitzungen) || []).map((s) => s.bereich).filter(Boolean));
+    const arbeitet = (i) => i >= 0 && P[i].status === 'arbeitet';
+    const mitStrom = new Set();
+    P.forEach((p) => { if (p.status === 'arbeitet') mitStrom.add(p.bereich); });
+    for (const [id, b] of bereich) if (b.aktiv > 0) mitStrom.add(id);
+    for (const id of sitz) mitStrom.add(id);
+    // Nachbarn je Punkt (nur Kanten innerhalb desselben Bereichs) für den Weg von der Leitung
+    const innen = new Map();
+    const moZiel = new Map();
+    K.forEach((k, e) => {
+      if (k.art === 'mo') { moZiel.set(P[k.b].bereich, k.b); return; }
+      if (k.a < 0 || P[k.a].bereich !== P[k.b].bereich) return;
+      for (const [x, y] of [[k.a, k.b], [k.b, k.a]]) { if (!innen.has(x)) innen.set(x, []); innen.get(x).push([y, e]); }
+    });
+    const weg = (von, nach) => {   // Breitensuche, liefert Kanten-Indizes
+      if (von === nach) return [];
+      const vor = new Map([[von, null]]), schlange = [von];
+      while (schlange.length) {
+        const x = schlange.shift();
+        if (x === nach) break;
+        for (const [y, e] of innen.get(x) || []) if (!vor.has(y)) { vor.set(y, [x, e]); schlange.push(y); }
+      }
+      if (!vor.has(nach)) return [];
+      const l = []; for (let x = nach; vor.get(x); x = vor.get(x)[0]) l.push(vor.get(x)[1]);
+      return l;
+    };
+    K.forEach((k, e) => {
+      if (k.art === 'mo') { if (mitStrom.has(P[k.b].bereich)) an(e, sitz.has(P[k.b].bereich) && !(bereich.get(P[k.b].bereich) || {}).aktiv ? 'sitzung' : 'mo'); return; }
+      if (k.art === 'bruecke') return;
+      if (arbeitet(k.a) || arbeitet(k.b)) an(e, 'agent');
+    });
+    P.forEach((p, i) => {
+      if (p.status !== 'arbeitet') return;
+      const z = moZiel.get(p.bereich);
+      if (z !== undefined) for (const e of weg(z, i)) an(e, 'weg');
+    });
+    for (const id of sitz) {
+      const z = moZiel.get(id);
+      if (z !== undefined) for (const [, e] of innen.get(z) || []) an(e, 'sitzung');
+    }
+    const boegen = [];
+    const teams = ((d && d.teams) || []).filter((t) => t.ueberBeide);
+    if (teams.length) {
+      K.forEach((k, e) => { if (k.art === 'bruecke') an(e, 'bruecke'); });
+      const schon = new Set();
+      for (const t of teams) {
+        const L = t.bereiche.filter((id) => (bereich.get(id) || {}).seite === 'links'), R = t.bereiche.filter((id) => (bereich.get(id) || {}).seite === 'rechts');
+        for (const a of L) for (const b of R) if (!schon.has(a + '|' + b)) { schon.add(a + '|' + b); boegen.push([a, b]); }
+      }
+    }
+    return { kanten: [...grund.keys()].sort((x, y) => x - y), grund, boegen, bereiche: [...mitStrom] };
+  }
+
+  /**
+   * Zeitlicher Verlauf des Stroms auf einer Bahn (gleich im Shader von web/wolke3d.js und in web/wolke.js):
+   * zwei Pulszüge je Bahn (hin und zurück), jeder mit eigenem Tempo; in jeder Runde entscheidet ein Zufallswert, ob ein
+   * Puls kommt – so entsteht ein unregelmäßiger, lebendiger Takt. Ein Puls ist kurz und hell (steile Front) mit
+   * Nachglühen dahinter. x = Stelle auf der Bahn (0 … 1), t = Zeit (s), saat = 0 … 1 je Bahn.
+   */
+  function pulsTakt(saat, zug) { return { tempo: 0.42 + ((saat * 7.31 + zug * 0.37) % 1) * 0.5, versatz: (saat * 13.7 + zug * 0.53) % 1 }; }
+  function pulsZufall(x) { const s = Math.sin(x * 12.9898 + 4.1414) * 43758.5453; return s - Math.floor(s); }
+  function puls(x, t, saat) {
+    let s = 0;
+    for (let zug = 0; zug < 2; zug++) {
+      const { tempo, versatz } = pulsTakt(saat, zug);
+      const ph = t * tempo + versatz, runde = Math.floor(ph);
+      if (pulsZufall(runde + saat * 101 + zug * 13) < 0.3) continue;   // Pause in dieser Runde
+      const kopf = (ph - runde) * 1.5 - 0.25;                          // läuft von −0,25 bis 1,25 (ein- und austreten)
+      const xx = zug === 0 ? x : 1 - x;
+      const dd = kopf - xx;                                           // > 0: hinter dem Kopf (Nachglühen)
+      s += dd >= 0 ? Math.exp(-dd * 11) : Math.exp(-(dd * dd) / 0.0004);
+    }
+    return Math.min(1.6, s);
+  }
+
   /** Ist das Netz zusammenhängend (MO als Knoten −1 = n)? */
   function zusammenhaengend(n, kanten) {
     const e = Int32Array.from({ length: n + 1 }, (_, i) => i);
@@ -494,7 +592,7 @@
     return gesetzt;
   }
 
-  const GehirnForm3D = { MO, ZIEL, BRUECKE, GRENZEN, LAPPEN, LAPPEN_TEXT, koerper, abstand, normale, dichte, furche, tal, lappen, teilchen, haufenPlaetze, haufen, netz, zusammenhaengend, bogen, kurve, namenSetzen, zufall, streuwert };
+  const GehirnForm3D = { MO, ZIEL, BRUECKE, GRENZEN, LAPPEN, LAPPEN_TEXT, koerper, abstand, normale, dichte, furche, tal, lappen, teilchen, haufenPlaetze, haufen, netz, strom, puls, pulsTakt, pulsZufall, zusammenhaengend, bogen, kurve, namenSetzen, zufall, streuwert };
   if (typeof module !== 'undefined' && module.exports) module.exports = GehirnForm3D;
   if (typeof window !== 'undefined') window.GehirnForm3D = GehirnForm3D;
 })();

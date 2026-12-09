@@ -41,6 +41,9 @@
       mentoring: 'stirn', hr: 'stirn', service: 'schlaefe', persoenlich: 'stirn', ecommerce: 'scheitel',
       marketing: 'schlaefe', community: 'schlaefe', sponsoring: 'stirn', kuenstler: 'hinterhaupt', tanzschule: 'kleinhirn', gastro: 'kleinhirn'
     },
+    // `sitzungBereich`: Läuft eine Bau- oder Claude-Sitzung, fließt in der Agenten-Wolke Strom von MO in diesen Bereich
+    // (Synapsen-Strom, web/gehirnform3d.js strom()). Gibt es ihn nicht, nimmt die Wolke „entwicklung“, sonst nichts.
+    sitzungBereich: 'software',
     // `handy`: ganz kurze Beschriftung am Handy (dort ist das Gehirn nur so breit wie der Bildschirm; höchstens etwa
     // 6–7 Zeichen). Fehlt ein Eintrag, wird `kurz` passend gekürzt.
     handy: {
