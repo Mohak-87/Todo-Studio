@@ -470,7 +470,8 @@ const Jarvis = (() => {
 
   function reiterHtml() {
     const r = [['auftraege', 'Übersicht'], ['bibliothek', 'Bibliothek'], ['agenten', 'Agenten'], ['meldungen', 'Meldungen']];
-    return `<div class="reiter">${r.map(([id, t]) => `<button class="${arbeit.reiter === id ? 'aktiv' : ''}" data-j="reiter" data-id="${id}">${t}</button>`).join('')}</div>`;
+    const neu = ((j.zustand && j.zustand.systemMeldungen) || []).filter((m) => !m.gelesen).length;
+    return `<div class="reiter">${r.map(([id, t]) => `<button class="${arbeit.reiter === id ? 'aktiv' : ''}" data-j="reiter" data-id="${id}">${t}${id === 'meldungen' && neu ? ` <span class="chip rot">${neu}</span>` : ''}</button>`).join('')}</div>`;
   }
 
   // ---------- Team-Seite: Kopfzahlen · Freigaben · laufende Aufträge · Sitzungen · Fertiges (Logik: web/teamlogik.js) ----------
@@ -622,9 +623,29 @@ const Jarvis = (() => {
     return `<p class="leise">${gesamt} Fach-Agenten in ${j.katalog.bereiche.length} Bereichen${(j.katalog.ablaeufe || []).length ? `, ${j.katalog.ablaeufe.length} feste Abläufe` : ''}. Spezialisten planen mit ihren Unteragenten. Neue erschafft MO auf Zuruf („Erstelle mir einen Agenten für …“).</p>` + (h || '<p class="leer">Kein Agent gefunden – MO kann ihn für Sie anlegen.</p>');
   }
 
+  /** Systemmeldungen der Zentrale (z. B. defekte routinen.json, fehlgeschlagene Routine). */
+  function systemMeldungenHtml(z) {
+    const liste = z.systemMeldungen || [];
+    if (!liste.length) return '';
+    const ungelesen = liste.filter((m) => !m.gelesen).length;
+    const ART = { fehler: ['rot', 'Fehler'], warnung: ['warn', 'Warnung'], info: ['', 'Info'] };
+    return `<div class="karte" id="systemMeldungen">
+      <h3>Meldungen der Zentrale${ungelesen ? ` <span class="chip rot">${ungelesen} neu</span>` : ''}</h3>
+      <ul class="liste">${liste.slice(0, 10).map((m) => {
+        const [k, t] = ART[m.art] || ART.warnung;
+        return `<li style="flex-direction:column;gap:4px;${m.gelesen ? 'opacity:.6' : ''}">
+          <span class="titel"><span class="chip ${k}">${t}</span> <span class="leise">${esc(tagUhr(m.zuletzt || m.zeit))} · ${esc(m.quelle)}${m.anzahl > 1 ? ` · ${m.anzahl}×` : ''}</span></span>
+          <span>${esc(m.text)}</span>
+          ${m.gelesen ? '' : `<span class="zeile-knoepfe"><button class="knopf klein" data-j="meldung-gelesen" data-id="${esc(m.id)}">Erledigt</button></span>`}
+        </li>`;
+      }).join('')}</ul>
+      ${ungelesen > 1 ? '<div class="knopf-reihe"><button class="knopf klein" data-j="meldung-gelesen" data-id="">Alle als erledigt markieren</button></div>' : ''}
+    </div>`;
+  }
+
   function meldungenHtml(z) {
     const n = z.ntfy || {};
-    return `${window.Push ? Push.karteHtml(z) : ''}<div class="karte">
+    return `${systemMeldungenHtml(z)}${window.Push ? Push.karteHtml(z) : ''}<div class="karte">
       <h3>Push-Meldungen aufs Handy (ntfy)</h3>
       <p class="leise">Wenn das Studio geschlossen ist, meldet sich MO kurz und neutral: „Eine Freigabe wartet“, „Ergebnisse sind fertig“, „Ein Termin beginnt in Kürze“ – ohne Inhalte.</p>
       <ol class="schritte-liste">
@@ -930,6 +951,12 @@ const Jarvis = (() => {
       if (k) { k.scrollIntoView({ block: 'center' }); if (Gehirn.blattModus(gz.geo)) Gehirn.klick('gh-wahl', gz.auswahl, k, gz.agent); else k.focus({ preventScroll: true }); }
     }
     if (was === 'kanal-kopieren') { const k = j.zustand && j.zustand.ntfy && j.zustand.ntfy.kanal; if (k) navigator.clipboard.writeText(k).then(() => toast('Kanalname kopiert.'), () => toast(k)); }
+    if (was === 'meldung-gelesen') {
+      zentrale('POST', '/api/systemmeldungen/gelesen', { id }).then(() => {
+        for (const m of (j.zustand && j.zustand.systemMeldungen) || []) if (!id || m.id === id) m.gelesen = true;
+        Studio.zeichnen();
+      }).catch((err) => toast(err.message));
+    }
     if (was === 'neustart') zentraleNeustarten();
     if (was === 'veroeffentlichen') umbauVeroeffentlichen();
     if (was === 'umbau-pruefen') { j.umbauZeit = 0; umbauLaden(); }

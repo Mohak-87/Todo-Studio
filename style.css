@@ -1493,6 +1493,22 @@ body[data-thema="hell"] .chat .live-karte { background: #f3f0fd; }
 .iwn-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .iwn-projekt { font-size: 12px; line-height: 16px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--iwn-rand); color: var(--text); max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .iwn-wa { font-size: 13px; line-height: 18px; color: var(--text-2); white-space: nowrap; }
+.iwn-reife-chip, .iwn-wertchip { font-size: 12px; line-height: 16px; padding: 2px 7px; border-radius: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.iwn-reife-chip { color: var(--text); background: var(--glas-hell); border: 1px solid var(--kante); }
+.iwn-wertchip { color: var(--text); font-weight: 700; border: 1px solid var(--iwn-rand); }
+.iwn-wertchip.unvollstaendig { font-weight: 600; color: var(--text-2); border-style: dashed; }
+.iwn-reife { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-items: start; }
+.iwn-reife-stufe { border: 1px solid var(--kante); border-radius: 16px; padding: 12px; min-width: 0; display: grid; gap: 8px; }
+.iwn-reife-stufe.leer { opacity: .7; }
+.iwn-reife-stufe h3 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; display: flex; align-items: center; justify-content: flex-start; text-align: left; gap: 8px; color: var(--text); }
+.iwn-reife-stufe .iwn-minis { grid-template-columns: 1fr; }
+.iwn-reife-offen { margin-top: 12px; }
+.iwn-reife-offen .iwn-minis { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.iwn-handy-angabe, .iwn-handy-angabe > span[aria-hidden] { display: inline-flex; align-items: center; gap: 6px; }
+.iwn-matrix-werkzeuge { margin-bottom: 10px; }
+.iwn-bewertung h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.iwn-kriterien { display: grid; gap: 10px 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 8px; }
+.iwn-kriterien .feld small.hilfe { font-size: 11px; line-height: 14px; }
 .iwn-quelle { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .iwn-quelle .iwn-ico { width: 13px; height: 13px; }
 .iwn-status { display: inline-flex; align-items: center; gap: 2px; color: var(--text-2); }
@@ -1607,6 +1623,9 @@ dialog.iwn-blatt .knopf:not(.haupt-knopf):not(.gefahr) { border-color: var(--iwn
   .iwn { gap: 8px; }
   .iwn-kopf { gap: 6px; }
   .iwn-seg { min-height: 38px; padding: 0 10px; }
+  .iwn-umschalter:has(.iwn-seg:nth-child(3)) .iwn-seg { padding: 0 4px; font-size: 13px; letter-spacing: -.01em; }
+  .iwn-kopf:has(.iwn-seg:nth-child(3)) { gap: 4px; }
+  .iwn-kopf:has(.iwn-seg:nth-child(3)) .iwn-filterknopf { padding: 0 6px; gap: 4px; }
   .iwn-filterknopf { padding: 0 8px; }
   .iwn-umschalter { padding: 2px; }
   .iwn-suche input, .iwn-auswahl select { min-height: 44px; font-size: 16px; }
@@ -1640,6 +1659,13 @@ dialog.iwn-blatt .knopf:not(.haupt-knopf):not(.gefahr) { border-color: var(--iwn
   .iwn-quadrant, .iwn-offen { padding: 10px; }
   .iwn-offen, .iwn-legende { margin-bottom: 0; }
   .iwn[data-ansicht="matrix"] #iwBrett { padding-bottom: 72px; }
+  .iwn[data-ansicht="reife"] #iwBrett { padding-bottom: 72px; }
+  .iwn-reife { grid-template-columns: 1fr; gap: 8px; }
+  .iwn-reife-stufe { padding: 10px; }
+  .iwn-reife-stufe.leer { padding: 6px 10px; }
+  .iwn-reife-stufe.leer .iwn-minis { display: none; }
+  .iwn-kriterien { grid-template-columns: 1fr 1fr; }
+  .iwn-kriterien select { min-height: 44px; font-size: 16px; }
   dialog.iwn-blatt { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; border-bottom: 0; max-height: 92dvh; }
   dialog.iwn-blatt #dialogInhalt { max-height: 92dvh; }
   .iwn-blatt-griff { display: block; flex: none; width: 40px; height: 4px; border-radius: 2px; background: var(--kante-hell); margin: 8px auto 0; }

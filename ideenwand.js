@@ -18,9 +18,10 @@ const Ideenwand = (() => {
     wand: null, laedt: false, fehler: '', ansicht: 'kanban', filter: { projekt: '', quelle: '', suche: '' },
     aus: { projekt: '', sortieren: false },            // Werkzeuge der Spalte „Ausarbeiten“
     klaeren: false, archivOffen: false, filterOffen: false, aktiveSpalte: 'bereit',
-    ohneZentrale: null, ansage: '', meldung: null
+    ohneZentrale: null, ansage: '', meldung: null,
+    matrixSortieren: false                             // Matrix: Karten je Feld nach Bewertung (höchste zuerst)
   };
-  try { z.ansicht = localStorage.getItem('studio.ideenAnsicht') === 'matrix' ? 'matrix' : 'kanban'; } catch (e) { /* egal */ }
+  try { const a = localStorage.getItem('studio.ideenAnsicht'); z.ansicht = ['matrix', 'reife'].includes(a) ? a : 'kanban'; } catch (e) { /* egal */ }
   const handy = () => schmal.matches;
 
   // ---------- Symbole (Lucide, ISC-Lizenz, als Pfade eingebettet) ----------
@@ -95,6 +96,35 @@ const Ideenwand = (() => {
     bereit: { was: 'bauen', text: 'Bauen', icon: 'hammer' },
     umgesetzt: { was: 'verschieben', ziel: 'archiv', text: 'Archivieren', icon: 'archiv' }
   };
+  // ---------- Reifegrad und Bewertung (SEA L2/L3; per Schalter in der Zentrale abschaltbar) ----------
+  const fn = (was) => !z.wand || !z.wand.funktionen || z.wand.funktionen[was] !== false;
+  const reifegrade = () => (z.wand && z.wand.reifegrade) || L.REIFEGRADE;
+  const kriterien = () => (z.wand && z.wand.kriterien) || L.KRITERIEN;
+  function reifeVon(k) { return fn('reife') ? reifegrade().find((r) => r.id === L.reifeNormal(k.reife)) || null : null; }
+  /** Bewertung der Karte: von der Zentrale gerechnet, sonst (Demo) hier mit denselben Gewichten. */
+  function punkteVon(k) {
+    if (!fn('bewertung')) return null;
+    const p = k.punkte || L.bewertung(k, (z.wand && z.wand.gewichte) || L.STANDARD_GEWICHTE);
+    return p && p.wert !== null && p.wert !== undefined ? p : null;
+  }
+  function punkteLang(p) { return `Bewertung ${p.wert} von 100${p.vollstaendig ? '' : `, unvollständig (${p.vorhanden} von ${p.gesamt} Kriterien)`}`; }
+  /** Kleine Anzeigen für die Meta-Zeile: Stufe und Bewertung. lang: „unvollständig“ auch als Text. */
+  function reifePunkteHtml(k, lang) {
+    const r = reifeVon(k), p = punkteVon(k);
+    let h = '';
+    if (r) h += `<span class="iwn-reife-chip" data-reife="${esc(r.id)}" data-angabe="reife" title="Reifegrad: ${esc(r.name)}"><span class="unsichtbar">Reifegrad </span>${esc(r.kurz || r.name)}</span>`;
+    if (p) h += `<span class="iwn-wertchip${p.vollstaendig ? '' : ' unvollstaendig'}" data-angabe="bewertung" title="${esc(punkteLang(p))}"><span aria-hidden="true">${p.wert}${p.vollstaendig ? '' : lang ? ' · unvollständig' : '*'}</span><span class="unsichtbar">${esc(punkteLang(p))}</span></span>`;
+    return h;
+  }
+
+  /** Handy: höchstens 4 Angaben je Karte – Stufe und Bewertung teilen sich dort den Platz von W·A (W·A bleibt in Matrix und Detail). */
+  function handyAngabe(k, wa) {
+    const r = reifeVon(k), p = punkteVon(k);
+    if (!r && !p) return wa;
+    const lang = [r ? 'Reifegrad ' + r.name : '', p ? punkteLang(p) : '', A.waLang(k)].filter(Boolean).join(', ');
+    return `<span class="iwn-handy-angabe" data-angabe="reife"><span aria-hidden="true">${r ? `<span class="iwn-reife-chip">${esc(r.kurz || r.name)}</span>` : ''}${p ? `<span class="iwn-wertchip${p.vollstaendig ? '' : ' unvollstaendig'}">${p.wert}${p.vollstaendig ? '' : '*'}</span>` : ''}</span><span class="unsichtbar">${esc(lang)}</span></span>`;
+  }
+
   function karte(id) { return z.wand && z.wand.karten.find((k) => k.id === id); }
   function datum(iso) { if (!iso) return ''; const d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso); return isNaN(d) ? iso : d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }); }
   function gefiltert() { return z.wand ? L.filtern(z.wand.karten, z.filter) : []; }
@@ -151,7 +181,7 @@ const Ideenwand = (() => {
       ${h ? '' : `<span class="iwn-griff" data-griff aria-hidden="true" title="Zum Verschieben ziehen">${ico('griff')}</span>`}
       <div class="iwn-k">
         <button type="button" class="iwn-titel" data-aktion="iw-oeffnen" data-id="${esc(k.id)}" data-angabe="titel" aria-describedby="${esc(titelId)}">${esc(k.titel)}</button>
-        <div class="iwn-meta" id="${esc(titelId)}"><span class="unsichtbar">Spalte ${esc(SPALTE[k.spalte].name)}. </span>${projekt}${wa}${symMeta}${quelle}</div>
+        <div class="iwn-meta" id="${esc(titelId)}"><span class="unsichtbar">Spalte ${esc(SPALTE[k.spalte].name)}. </span>${projekt}${h ? handyAngabe(k, wa) : wa + reifePunkteHtml(k, false)}${symMeta}${quelle}</div>
         ${!h && laptopMarken.length ? markenHtml(laptopMarken) : ''}
         ${mitF ? balkenHtml(k, !h, h && sym ? statusHtml(sym) : '') : ''}
         ${ctx.klaeren && A.istUnklar(k) ? `<button type="button" class="knopf iwn-bestaetigen" data-aktion="iw-schnell-bestaetigen" data-id="${esc(k.id)}">${ico('haken')}Stand bestätigen</button>` : ''}
@@ -175,11 +205,13 @@ const Ideenwand = (() => {
       return `<div class="iwn">${z.fehler ? `<p class="hinweis-zeile">${esc(z.fehler)} <button class="knopf klein" data-aktion="iw-neu-laden">Erneut versuchen</button></p>` : '<p class="laden">Einen Moment, ich hole die Ideen-Wand …</p>'}</div>`;
     }
     const h = handy();
+    if (z.ansicht === 'reife' && !fn('reife')) z.ansicht = 'kanban';
     return `<div class="iwn" data-ansicht="${z.ansicht}" data-geraet="${h ? 'handy' : 'laptop'}"${z.klaeren ? ' data-klaeren' : ''}>
       <div class="iwn-kopf" role="toolbar" aria-label="Ideen-Wand">
         <div class="iwn-umschalter" role="group" aria-label="Ansicht">
           <button type="button" class="iwn-seg ${z.ansicht === 'kanban' ? 'aktiv' : ''}" data-aktion="iw-ansicht" data-wert="kanban" aria-pressed="${z.ansicht === 'kanban'}">Wand</button>
           <button type="button" class="iwn-seg ${z.ansicht === 'matrix' ? 'aktiv' : ''}" data-aktion="iw-ansicht" data-wert="matrix" aria-pressed="${z.ansicht === 'matrix'}">Matrix</button>
+          ${fn('reife') ? `<button type="button" class="iwn-seg ${z.ansicht === 'reife' ? 'aktiv' : ''}" data-aktion="iw-ansicht" data-wert="reife" aria-pressed="${z.ansicht === 'reife'}">Reife</button>` : ''}
         </div>
         <span id="iwKlaerenFilter">${klaerenFilterHtml()}</span>
         ${h ? '' : filterFelderHtml()}
@@ -225,7 +257,36 @@ const Ideenwand = (() => {
     return `<div class="iwn-meldung" role="status"><span>${esc(m.text)}</span>${m.rueck ? `<button type="button" class="iwn-meldung-knopf" data-aktion="iw-rueckgaengig">${ico('rueck')}Rückgängig</button>` : ''}</div>`;
   }
 
-  function brettHtml() { return z.ansicht === 'matrix' ? matrixHtml() : kanbanHtml(); }
+  function brettHtml() { return z.ansicht === 'matrix' ? matrixHtml() : z.ansicht === 'reife' ? reifeHtml() : kanbanHtml(); }
+
+  /** Kompakter Eintrag (Matrix und Reife): Titel, Projekt, W/A, Stufe und Bewertung, Spalte. ohneReife: nur die Bewertung. */
+  function miniHtml(k, { ohneReife = false } = {}) {
+    const p = punkteVon(k);
+    const angaben = ohneReife
+      ? (p ? `<span class="iwn-wertchip${p.vollstaendig ? '' : ' unvollstaendig'}" title="${esc(punkteLang(p))}"><span aria-hidden="true">${p.wert}${p.vollstaendig ? '' : ' · unvollständig'}</span><span class="unsichtbar">${esc(punkteLang(p))}</span></span>` : '')
+      : reifePunkteHtml(k, true);
+    return `<li><button type="button" class="iwn-mini" data-aktion="iw-oeffnen" data-id="${esc(k.id)}"><span class="iwn-mini-titel">${esc(k.titel)}</span>
+      <span class="iwn-meta">${k.projekt ? `<span class="iwn-projekt">${esc(k.projekt)}</span>` : ''}<span class="iwn-wa"><span aria-hidden="true">${esc(A.waText(k))}</span><span class="unsichtbar">${esc(A.waLang(k))}</span></span>${angaben}<span class="iwn-quelle">${esc(SPALTE[k.spalte].name)}</span></span></button></li>`;
+  }
+
+  /** Ansicht „Reife“: Karten (ohne Archiv) nach geschäftlichem Reifegrad gruppiert, je Stufe nach Bewertung. */
+  function reifeHtml() {
+    const liste = gefiltert().filter((k) => k.spalte !== 'archiv');
+    const je = L.nachReife(liste);
+    const g = (z.wand && z.wand.gewichte) || L.STANDARD_GEWICHTE;
+    const sortiert = (kk) => (fn('bewertung') ? L.nachBewertung(kk, g) : kk);
+    const stufe = (id, name, hilfe) => {
+      const kk = sortiert(je[id] || []);
+      return `<section class="iwn-reife-stufe${kk.length ? '' : ' leer'}" data-reife="${esc(id)}" aria-labelledby="iwr2-${esc(id)}">
+        <h3 id="iwr2-${esc(id)}">${esc(name)} <span class="iwn-zahl" aria-label="${kk.length} Karten">${kk.length}</span></h3>${hilfe ? `<p class="iwn-hilfe">${esc(hilfe)}</p>` : ''}
+        <ul class="iwn-minis" role="list">${kk.map((k) => miniHtml(k, { ohneReife: true })).join('') || '<li class="iwn-leer">–</li>'}</ul></section>`;
+    };
+    return `<div class="iwn-reife" role="group" aria-label="Karten nach Reifegrad (ohne Archiv)">
+      ${reifegrade().map((r, i) => stufe(r.id, `${i + 1}. ${r.name}`, '')).join('')}
+    </div>
+    ${je.offen.length ? `<div class="iwn-reife-offen">${stufe('offen', 'Noch nicht eingestuft', 'Reifegrad im Detail-Blatt setzen oder MO bitten, die Karte einzustufen.')}</div>` : ''}
+    <p class="iwn-tipp">Die Stufe ist nur eine Einstufung und löst nichts aus.${fn('bewertung') ? ' Je Stufe nach Bewertung sortiert; „unvollständig“ = nicht alle Kriterien bewertet.' : ''}</p>`;
+  }
 
   function kanbanHtml() {
     const h = handy();
@@ -283,18 +344,21 @@ const Ideenwand = (() => {
     const liste = gefiltert().filter((k) => k.spalte !== 'archiv');
     const h = handy();
     const kz = A.kuerzel(liste);
-    const punkt = (k) => `<li><button type="button" class="iwn-punkt" data-aktion="iw-oeffnen" data-id="${esc(k.id)}" aria-label="${esc(k.titel)} – ${esc(SPALTE[k.spalte].name)}, ${esc(A.waLang(k))}" title="${esc(k.titel)}">${esc(kz[k.id])}</button></li>`;
-    const mini = (k) => `<li><button type="button" class="iwn-mini" data-aktion="iw-oeffnen" data-id="${esc(k.id)}"><span class="iwn-mini-titel">${esc(k.titel)}</span>
-      <span class="iwn-meta">${k.projekt ? `<span class="iwn-projekt">${esc(k.projekt)}</span>` : ''}<span class="iwn-wa"><span aria-hidden="true">${esc(A.waText(k))}</span><span class="unsichtbar">${esc(A.waLang(k))}</span></span><span class="iwn-quelle">${esc(SPALTE[k.spalte].name)}</span></span></button></li>`;
+    const punkt = (k) => `<li><button type="button" class="iwn-punkt" data-aktion="iw-oeffnen" data-id="${esc(k.id)}" aria-label="${esc(k.titel)} – ${esc(SPALTE[k.spalte].name)}, ${esc(A.waLang(k))}${punkteVon(k) ? ', ' + esc(punkteLang(punkteVon(k))) : ''}" title="${esc(k.titel)}${punkteVon(k) ? ' · ' + punkteVon(k).wert : ''}">${esc(kz[k.id])}</button></li>`;
+    const mini = (k) => miniHtml(k);
     const eintrag = h ? punkt : mini;
+    const sortieren = fn('bewertung') && z.matrixSortieren;
+    const reihe = (kk) => (sortieren ? L.nachBewertung(kk, (z.wand && z.wand.gewichte) || L.STANDARD_GEWICHTE) : kk);
     const feld = (q) => {
-      const kk = liste.filter((k) => L.quadrant(k) === q);
+      const kk = reihe(liste.filter((k) => L.quadrant(k) === q));
       return `<section class="iwn-quadrant q-${q}" aria-labelledby="iwq-${q}"><h3 id="iwq-${q}">${esc(L.QUADRANTEN[q].name)} <span class="iwn-zahl">${kk.length}</span></h3><p class="iwn-hilfe">${esc(L.QUADRANTEN[q].hilfe)}</p>
         <ul class="${h ? 'iwn-punkte' : 'iwn-minis'}" role="list">${kk.map(eintrag).join('') || '<li class="iwn-leer">–</li>'}</ul></section>`;
     };
-    const offen = liste.filter((k) => L.quadrant(k) === 'offen');
-    const legende = h && liste.length ? `<details class="iwn-legende"><summary>Kürzel erklärt (${liste.length})</summary><dl>${liste.map((k) => `<div><dt>${esc(kz[k.id])}</dt><dd>${esc(k.titel)}</dd></div>`).join('')}</dl></details>` : '';
-    return `<div class="iwn-matrix" role="group" aria-label="Matrix Wirkung gegen Aufwand (ohne Archiv)">
+    const offen = reihe(liste.filter((k) => L.quadrant(k) === 'offen'));
+    const werkzeug = fn('bewertung') ? `<div class="iwn-werkzeuge iwn-matrix-werkzeuge" role="group" aria-label="Matrix sortieren">
+      <button type="button" class="iwn-umschaltknopf${sortieren ? ' aktiv' : ''}" data-aktion="iw-matrix-sortieren" aria-pressed="${sortieren}">${ico(sortieren ? 'haken' : 'sortieren')}<span>Nach Bewertung</span></button></div>` : '';
+    const legende = h && liste.length ? `<details class="iwn-legende"><summary>Kürzel erklärt (${liste.length})</summary><dl>${liste.map((k) => `<div><dt>${esc(kz[k.id])}</dt><dd>${esc(k.titel)}${punkteVon(k) ? ` <span class="iwn-wertchip${punkteVon(k).vollstaendig ? '' : ' unvollstaendig'}">${punkteVon(k).wert}${punkteVon(k).vollstaendig ? '' : ' · unvollständig'}</span>` : ''}</dd></div>`).join('')}</dl></details>` : '';
+    return `${werkzeug}<div class="iwn-matrix" role="group" aria-label="Matrix Wirkung gegen Aufwand (ohne Archiv)">
       <div class="iwn-achse y" aria-hidden="true"><span>Wirkung hoch ↑</span><span>Wirkung niedrig</span></div>
       <div class="iwn-felder">${feld('treffer')}${feld('wuerfe')}${feld('nebenbei')}${feld('lieberNicht')}</div>
       <div class="iwn-achse x" aria-hidden="true"><span>Aufwand niedrig (1–2)</span><span>Aufwand hoch (3–5) →</span></div>
@@ -496,6 +560,27 @@ const Ideenwand = (() => {
     return z1.length ? `<ul class="iwn-verkn">${z1.join('')}</ul>` : '<p class="leise">Noch nichts verknüpft.</p>';
   }
 
+  /** Detail-Blatt: Reifegrad und Bewertungskriterien (je 1–5, „–“ = nicht bewertet). */
+  function reifeBewertungHtml(k) {
+    const reife = L.reifeNormal(k.reife) || '';
+    const p = punkteVon(k);
+    const b = k.bewertung || {};
+    const g = (z.wand && z.wand.gewichte) || L.STANDARD_GEWICHTE;
+    const wahl = (id, wert) => `<select name="krit_${id}"><option value="">–</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${wert === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+    let h = '';
+    if (fn('reife')) {
+      h += `<label class="feld"><span>Reifegrad</span><select name="reife"><option value="">Nicht eingestuft</option>${reifegrade().map((r) => `<option value="${esc(r.id)}" ${reife === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>`;
+    }
+    if (fn('bewertung')) {
+      h += `<section class="iwn-abschnitt iwn-bewertung" aria-labelledby="iwdB"><h3 id="iwdB">Bewertung ${p ? `<span class="iwn-wertchip${p.vollstaendig ? '' : ' unvollstaendig'}">${p.wert} / 100${p.vollstaendig ? '' : ' · unvollständig'}</span>` : '<small>(noch keine Kriterien)</small>'}</h3>
+        ${p && !p.vollstaendig ? `<p class="hilfe">Berechnet aus ${p.vorhanden} von ${p.gesamt} Kriterien – fehlende zählen nicht mit.</p>` : ''}
+        <details${p ? '' : ' open'}><summary class="leise">Kriterien (1–5) und Gewichte</summary>
+        <div class="iwn-kriterien">${kriterien().map((kr) => `<label class="feld"><span>${esc(kr.name)} <small>· Gewicht ${g[kr.id]}</small></span>${wahl(kr.id, b[kr.id])}<small class="hilfe">${esc(kr.hilfe)}</small></label>`).join('')}</div></details>
+      </section>`;
+    }
+    return h;
+  }
+
   /** Detail-Blatt: alles zur Karte und alle Aktionen (Handy: von unten, Laptop: Seitenblatt). */
   async function detail(id) {
     const k = karte(id);
@@ -533,6 +618,7 @@ const Ideenwand = (() => {
           <label class="feld"><span>Wirkung (1–5)</span>${stufen('wirkung', k.wirkung)}</label>
           <label class="feld"><span>Aufwand (1–5)</span>${stufen('aufwand', k.aufwand)}</label>
         </div>
+        ${fn('reife') || fn('bewertung') ? reifeBewertungHtml(k) : ''}
         <div class="feld-reihe">
           <label class="feld"><span>Projekt</span><input name="projekt" list="iwProjekte" value="${esc(k.projekt)}" autocomplete="off"><datalist id="iwProjekte">${projekte}</datalist></label>
           <div class="feld"><span>Quelle</span><p class="iwn-wert">${esc(L.QUELLEN[k.quelle] || k.quelle)}</p></div>
@@ -555,7 +641,18 @@ const Ideenwand = (() => {
       const d = r.daten;
       const neu = { id, titel: (d.titel || '').trim() || k.titel, text: d.text, projekt: (d.projekt || '').trim(), wirkung: d.wirkung || null, aufwand: d.aufwand || null };
       if (!k.automatisch && d.fortschritt !== undefined) neu.fortschritt = d.ohneWert === 'on' ? null : Number(d.fortschritt);
-      const geaendert = ['titel', 'text', 'projekt', 'wirkung', 'aufwand', 'fortschritt'].some((f) => neu[f] !== undefined && String(neu[f] == null ? '' : neu[f]) !== String(k[f] == null ? '' : k[f]));
+      let geaendert = ['titel', 'text', 'projekt', 'wirkung', 'aufwand', 'fortschritt'].some((f) => neu[f] !== undefined && String(neu[f] == null ? '' : neu[f]) !== String(k[f] == null ? '' : k[f]));
+      if (fn('reife') && d.reife !== undefined && (d.reife || '') !== (L.reifeNormal(k.reife) || '')) { neu.reife = d.reife || ''; geaendert = true; }
+      if (fn('bewertung')) {
+        const alt = k.bewertung || {}, b = {};
+        for (const kr of kriterien()) {
+          const v = d['krit_' + kr.id];
+          if (v === undefined) continue;
+          const n = v === '' ? null : Number(v);
+          if ((alt[kr.id] ?? null) !== n) b[kr.id] = n;
+        }
+        if (Object.keys(b).length) { neu.bewertung = b; geaendert = true; }
+      }
       if (geaendert) await senden('aendern', neu, r.wert === 'speichern' ? 'Gespeichert.' : '');
     }
     if (r.wert === 'aufgabe') await senden('aufgabe', { id }, (e) => e && e.id ? 'Aufgabe angelegt und verknüpft.' : 'Aufgabe angelegt.');
@@ -697,6 +794,7 @@ const Ideenwand = (() => {
       }
       case 'iw-archiv': z.archivOffen = !z.archivOffen; neuZeichnen(); break;
       case 'iw-sortieren': z.aus.sortieren = !z.aus.sortieren; neuZeichnen(); break;
+      case 'iw-matrix-sortieren': z.matrixSortieren = !z.matrixSortieren; neuZeichnen(); ansagen(z.matrixSortieren ? 'Matrix nach Bewertung sortiert.' : 'Matrix in normaler Reihenfolge.'); break;
       case 'iw-filter-zu': z.filterOffen = false; neuZeichnen(); break;
       case 'iw-filter-weg': z.filter = { projekt: '', quelle: '', suche: '' }; neuZeichnen(); break;
       case 'iw-plus': plus(); break;

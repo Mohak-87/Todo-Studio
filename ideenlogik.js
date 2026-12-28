@@ -25,6 +25,32 @@ const QUADRANTEN = {
   lieberNicht: { name: 'Lieber nicht', hilfe: 'Wenig Wirkung, viel Aufwand' },
   offen: { name: 'Noch nicht eingeschätzt', hilfe: 'Wirkung oder Aufwand fehlt' }
 };
+// Geschäftlicher Reifegrad (optionales Feld „reife“; fehlt es, ist die Karte nicht eingestuft – keine Migration nötig).
+// Eine Einstufung löst nichts nach außen aus.
+const REIFEGRADE = [
+  { id: 'idee', name: 'Idee', kurz: 'Idee' },
+  { id: 'konzept', name: 'Konzept', kurz: 'Konzept' },
+  { id: 'prototyp', name: 'Prototyp', kurz: 'Prototyp' },
+  { id: 'mvp', name: 'MVP', kurz: 'MVP' },
+  { id: 'pilot', name: 'Pilot', kurz: 'Pilot' },
+  { id: 'erster-zahlender-kunde', name: 'Erster zahlender Kunde', kurz: '1. Kunde' },
+  { id: 'wiederkehrender-umsatz', name: 'Wiederkehrender Umsatz', kurz: 'Umsatz' }
+];
+const REIFE_IDS = REIFEGRADE.map((r) => r.id);
+// Gewichtete Bewertung (optionales Feld „bewertung“: { kriterium: 1–5 }). „umkehren“: niedriger Wert ist besser.
+const KRITERIEN = [
+  { id: 'zeitBisKunde', name: 'Zeit bis zum Kunden', hilfe: '5 = sehr schnell beim zahlenden Kunden' },
+  { id: 'marktvalidierung', name: 'Marktvalidierung', hilfe: '5 = Nachfrage klar belegt' },
+  { id: 'umsatzpotenzial', name: 'Umsatzpotenzial', hilfe: '5 = sehr hoch' },
+  { id: 'kundennutzen', name: 'Kundennutzen', hilfe: '5 = sehr hoch' },
+  { id: 'aufwand', name: 'Aufwand', hilfe: '1 = sehr gering (niedriger ist besser)', umkehren: true },
+  { id: 'kosten', name: 'Kosten', hilfe: '1 = sehr gering (niedriger ist besser)', umkehren: true },
+  { id: 'skalierbarkeit', name: 'Skalierbarkeit', hilfe: '5 = sehr gut' },
+  { id: 'risiko', name: 'Risiko', hilfe: '1 = sehr gering (niedriger ist besser)', umkehren: true },
+  { id: 'automatisierung', name: 'Automatisierung', hilfe: '5 = läuft weitgehend von selbst' }
+];
+const KRITERIEN_IDS = KRITERIEN.map((k) => k.id);
+const STANDARD_GEWICHTE = { zeitBisKunde: 25, marktvalidierung: 15, umsatzpotenzial: 15, kundennutzen: 15, aufwand: 10, kosten: 5, skalierbarkeit: 5, risiko: 5, automatisierung: 5 };
 // Bau-Sitzungen: fertig zählt voll, laufend halb, gescheitert gar nicht; unbekannte Stände zählen nicht mit
 const BAU_ANTEIL = { fertig: 1, beendet: 1, laeuft: 0.5, bereit: 0.5, frage: 0.5, angehalten: 0.5, unklar: 0.5, fehler: 0, gestoppt: 0, abgebrochen: 0 };
 
@@ -67,6 +93,65 @@ function markenListe(x) {
   return [...new Set((Array.isArray(x) ? x : x ? String(x).split(',') : []).map((v) => String(v).trim().toLowerCase()).filter(Boolean))].slice(0, 20);
 }
 
+/** Reifegrad aus ID oder Name („MVP“, „Erster zahlender Kunde“, „erster_zahlender_kunde“); leer oder unbekannt → null. */
+function reifeNormal(x) {
+  const k = klein(x).replace(/[\s_]+/g, '-');
+  if (!k) return null;
+  return REIFE_IDS.find((id) => id === k) || (REIFEGRADE.find((r) => klein(r.name).replace(/\s+/g, '-') === k || klein(r.kurz) === k) || {}).id || null;
+}
+
+/** Bewertung: nur bekannte Kriterien mit Stufe 1–5; alles andere fällt weg. Ergebnis ist immer ein Objekt. */
+function bewertungNormal(x) {
+  const r = {};
+  if (!x || typeof x !== 'object') return r;
+  for (const id of KRITERIEN_IDS) { const v = stufe(x[id]); if (v !== null) r[id] = v; }
+  return r;
+}
+
+/** Gewichte aus den Einstellungen: bekannte Kriterien, Zahl ≥ 0; Fehlendes → Standard. */
+function gewichteNormal(g) {
+  const r = {};
+  for (const id of KRITERIEN_IDS) {
+    const v = g && typeof g === 'object' ? Number(g[id]) : NaN;
+    r[id] = Number.isFinite(v) && v >= 0 ? v : STANDARD_GEWICHTE[id];
+  }
+  return r;
+}
+
+/**
+ * Gewichtete Bewertung 0–100. Jede Stufe 1–5 wird auf 0–1 abgebildet (umgekehrte Kriterien: 1 → 1, 5 → 0),
+ * dann nach Gewicht gemittelt. Fehlen Kriterien, zählen nur die vorhandenen (vollstaendig: false).
+ * Ohne ein einziges bewertetes Kriterium (mit Gewicht > 0): wert null.
+ */
+function bewertung(karte, gewichte) {
+  const g = gewichteNormal(gewichte);
+  const b = bewertungNormal(karte && karte.bewertung);
+  const relevant = KRITERIEN.filter((k) => g[k.id] > 0);
+  const vorhanden = relevant.filter((k) => b[k.id] !== undefined);
+  const fehlen = relevant.filter((k) => b[k.id] === undefined).map((k) => k.id);
+  let summe = 0, gewicht = 0;
+  for (const k of vorhanden) {
+    const anteil = (b[k.id] - 1) / 4;
+    summe += g[k.id] * (k.umkehren ? 1 - anteil : anteil);
+    gewicht += g[k.id];
+  }
+  return { wert: gewicht ? Math.round((summe / gewicht) * 100) : null, vollstaendig: !fehlen.length, vorhanden: vorhanden.length, gesamt: relevant.length, fehlen };
+}
+
+/** Sortierung nach Bewertung: höchster Wert zuerst, unbewertete ans Ende; stabile Reihenfolge sonst. */
+function nachBewertung(karten, gewichte) {
+  const w = new Map(karten.map((k) => [k, bewertung(k, gewichte).wert]));
+  return karten.slice().sort((a, b) => (w.get(b) ?? -1) - (w.get(a) ?? -1));
+}
+
+/** Karten je Reifegrad (in Stufenreihenfolge) plus „offen“ für nicht eingestufte. */
+function nachReife(karten) {
+  const r = { offen: [] };
+  for (const id of REIFE_IDS) r[id] = [];
+  for (const k of karten) (r[reifeNormal(k.reife)] || r.offen).push(k);
+  return r;
+}
+
 /** Kurzer Titel aus einem (auch sehr langen) Text: erste Zeile ohne Markdown-Zeichen, höchstens 80 Zeichen an einer Wortgrenze. */
 function titelAusText(text, max = 80) {
   const erste = String(text || '').split('\n').map((z) => z.replace(/^[\s#>*\-–•\d.)]+/, '').replace(/[*_`]/g, '').trim()).find(Boolean) || '';
@@ -102,7 +187,10 @@ function karteNormalisieren(roh, jetzt) {
     erstellt: String(r.erstellt || zeit),
     geaendert: String(r.geaendert || r.erstellt || zeit),
     bewegt: String(r.bewegt || r.erstellt || zeit)
-  });
+  },
+  // Optionale Felder: nur, wenn vorhanden (alte Karten bleiben unverändert)
+  'reife' in r ? { reife: reifeNormal(r.reife) } : {},
+  'bewertung' in r ? { bewertung: bewertungNormal(r.bewertung) } : {});
 }
 
 /**
@@ -197,7 +285,9 @@ function rueckblick(karten, werte, jetzt) {
 
 const IdeenLogik = {
   SPALTEN, SPALTEN_IDS, MIT_FORTSCHRITT, QUELLEN, HERKUNFT, MARKE_UNKLAR, MARKE_WERKZEUG, QUADRANTEN, BAU_ANTEIL,
+  REIFEGRADE, REIFE_IDS, KRITERIEN, KRITERIEN_IDS, STANDARD_GEWICHTE,
   spalteNormal, quelleNormal, stufe, prozent, idListe, markenListe, titelAusText, karteNormalisieren,
+  reifeNormal, bewertungNormal, gewichteNormal, bewertung, nachBewertung, nachReife,
   fortschrittBerechnen, spaltenStatistik, umsetzenVorschlagen, quadrant, filtern, rueckblick
 };
 // ==== KERN ENDE ====
