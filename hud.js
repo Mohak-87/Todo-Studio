@@ -56,13 +56,24 @@
     return panel('Lage', h, 'heute', KUGEL);
   }
 
+  /** Statuspunkte: Welches Modell arbeitet gerade? Farbe, Form und Text sagen dasselbe. */
+  function modelleHtml() {
+    const liste = window.Jarvis ? Jarvis.modelle : TeamLogik.modellAnzeige(null);
+    return `<div class="hud-modelle">${liste.map((m) => `<span class="hud-modell" role="img" aria-label="${m.ansage}" data-modell="${m.id}" data-status="${m.status}"><i></i><span>${m.name}</span><b>${m.status}</b></span>`).join('')}</div>`;
+  }
+  /** Nur die Statuspunkte tauschen: Der Tastatur-Fokus im Team-Bereich bleibt, die übrige Spalte unverändert. */
+  function modelleZeichnen() {
+    const alt = spalte.querySelector('.hud-modelle'), neu = modelleHtml();
+    if (alt && alt.outerHTML !== neu) alt.outerHTML = neu;
+  }
+
   function teamHtml(z) {
-    if (!z) return panel('Team', '<p class="hud-leise">Zentrale nicht verbunden.</p>', 'sitzungen');
+    if (!z) return panel('Team', modelleHtml() + '<p class="hud-leise">Zentrale nicht verbunden.</p>', 'sitzungen');
     // Gleiche Zahlen wie in der Kopfzeile der Team-Seite (web/teamlogik.js)
     const laufend = (z.auftraege || []).filter(TeamLogik.auftragLaeuft);
     const { agenten: aktiv, freigaben } = TeamLogik.kopfzahlen(z);
     const sitzungen = (z.sitzungen || []).filter((s) => ['laeuft', 'wartet'].includes(s.status));
-    let h = `<div class="hud-kennzahlen">
+    let h = `${modelleHtml()}<div class="hud-kennzahlen">
       <div><b>${aktiv}</b><small>Agenten aktiv</small></div>
       <div><b>${laufend.length}</b><small>Aufträge</small></div>
       <div class="${freigaben ? 'warn' : ''}"><b>${freigaben}</b><small>Freigaben</small></div></div><ul class="hud-liste">`;
@@ -128,6 +139,7 @@
   });
 
   document.addEventListener('studio:daten', zeichnen);
+  document.addEventListener('studio:modelle', modelleZeichnen);
   setInterval(zeichnen, 30000); // Uhr und Countdown
   zeichnen();
   window.Hud = { zeichnen };

@@ -33,6 +33,19 @@ const Jarvis = (() => {
     return r.daten;
   }
 
+  // ---------- Welches Modell arbeitet gerade? (Statuspunkte im Team-Bereich, hud.js) ----------
+  // Der Status kommt frisch mit jeder Antwort der Ereignis-Abfrage. Bleibt sie aus, gilt er nach MODELLE_FRISCH_MS als unbekannt.
+  function modelleMelden() { document.dispatchEvent(new CustomEvent('studio:modelle')); }
+  function modelleMerken(modelle) {
+    j.modelle = modelle || null;
+    j.modelleZeit = Date.now();
+    clearTimeout(j.modelleTimer);
+    j.modelleTimer = setTimeout(modelleMelden, TeamLogik.MODELLE_FRISCH_MS + 50);
+    modelleMelden();
+  }
+  window.addEventListener('offline', () => { j.modelle = null; modelleMelden(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) modelleMelden(); }); // Gerät war im Ruhezustand
+
   function statusSetzen(text) { $('#chatStatus').textContent = text; }
 
   function verbindungAnzeigen() {
@@ -64,6 +77,7 @@ const Jarvis = (() => {
       j.letzteNr = z.letzteNr;
       const wiederda = j.verbunden === false && j.warVerbunden;
       j.verbunden = true; j.warVerbunden = true; j.hinweisOffline = false;
+      modelleMerken(z.modelle);
       verbindungAnzeigen();
       statusSetzen(z.jarvis && z.jarvis.status === 'denkt' ? 'denkt …' : 'bereit');
       z.chat.forEach((m) => j.gezeigt.add(m.id));
@@ -90,8 +104,10 @@ const Jarvis = (() => {
         const r = await zentrale('GET', '/api/ereignisse?seit=' + j.letzteNr);
         if (lauf !== j.lauf) return;
         j.letzteNr = r.letzteNr;
+        modelleMerken(r.modelle);
         let auffrischen = false;
-        for (const e of r.ereignisse) {
+        const neues = r.ereignisse.filter((e) => e.art !== 'modelle'); // nur der Weckruf – der Status steckt in der Antwort
+        for (const e of neues) {
           if (e.art === 'teil') { j.teil = e.text; if (e.sprechen) gespraechTeil(e.sprechen); chatZeichnen(); continue; } // MO schreibt gerade
           if (e.art === 'fachagent') {
             if (j.zustand) { j.zustand.aktiveAgenten = Object.assign({}, j.zustand.aktiveAgenten, { [e.agent]: e.status }); }
@@ -108,7 +124,7 @@ const Jarvis = (() => {
             if (j.zustand && j.zustand.jarvis) { j.zustand.jarvis.status = e.status; chatZeichnen(); }
           }
         }
-        if (auffrischen || r.ereignisse.length) zustandAuffrischen();
+        if (auffrischen || neues.length) zustandAuffrischen();
       } catch (err) {
         if (lauf !== j.lauf) return;
         j.verbunden = false;
@@ -1766,8 +1782,10 @@ const Jarvis = (() => {
 
   return {
     rufwortAnwenden() { if (h.modus === 'aus' || h.modus === 'wach') modusSetzen(grundModus()); },
-    neuVerbinden() { j.verbunden = null; j.warVerbunden = false; j.hinweisOffline = false; j.zustand = null; j.lokal = []; j.gezeigt.clear(); j.ersteRunde = true; verbinden(); },
+    neuVerbinden() { j.verbunden = null; j.warVerbunden = false; j.hinweisOffline = false; j.zustand = null; j.lokal = []; j.gezeigt.clear(); j.ersteRunde = true; modelleMelden(); verbinden(); },
     get zustand() { return j.verbunden ? j.zustand : null; },
+    /** Anzeige der Modelle; ohne aktuelle Meldung der Zentrale „unbekannt“ */
+    get modelle() { return TeamLogik.modellAnzeige(j.verbunden ? j.modelle : null, Date.now() - (j.modelleZeit || 0)); },
     get katalog() { return j.katalog; },
     agentKarte, sprechen, agentZuKarte
   };

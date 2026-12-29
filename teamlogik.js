@@ -14,6 +14,21 @@
   };
   const AGENT_TEXT = { wartet: 'wartet', arbeitet: 'arbeitet', fertig: 'fertig', fehler: 'Fehler' };
 
+  // Statuspunkte der Modelle. Die Zentrale antwortet spätestens nach 25 s; danach gilt der letzte Stand nicht mehr als aktuell.
+  const MODELLE = [{ id: 'claude', name: 'Claude' }, { id: 'codex', name: 'ChatGPT/Codex' }];
+  const MODELLE_FRISCH_MS = 30000;
+  const MODELL_ANSAGE = { arbeitet: 'arbeitet gerade', ruht: 'ruht, arbeitet gerade nicht', unbekannt: 'Status unbekannt' };
+
+  /** [{ id, name, status: 'arbeitet'|'ruht'|'unbekannt', ansage }] – ohne aktuelle, gültige Meldung immer „unbekannt“. */
+  function modellAnzeige(modelle, alterMs = 0) {
+    const aktuell = modelle && alterMs >= 0 && alterMs <= MODELLE_FRISCH_MS;
+    return MODELLE.map((m) => {
+      const s = aktuell ? modelle[m.id] : '';
+      const status = s === 'arbeitet' || s === 'ruht' ? s : 'unbekannt';
+      return { ...m, status, ansage: `${m.name}: ${MODELL_ANSAGE[status]}` };
+    });
+  }
+
   function agentStatus(s) { return AGENT[String(s || '')] || 'wartet'; }
 
   function auftragLaeuft(a) { return !!a && LAUFEND.includes(a.status); }
@@ -101,7 +116,7 @@
     return mit.length ? mit[mit.length - 1].ergebnisId : '';
   }
 
-  const TeamLogik = { LAUFEND, SITZUNG_AKTIV, AGENT_TEXT, agentStatus, auftragLaeuft, kopfzahlen, fortschritt, dauerText, laufzeit, sitzungenAktiv, fertigZuletzt, endergebnis };
+  const TeamLogik = { LAUFEND, SITZUNG_AKTIV, AGENT_TEXT, agentStatus, auftragLaeuft, kopfzahlen, fortschritt, dauerText, laufzeit, sitzungenAktiv, fertigZuletzt, endergebnis, modellAnzeige, MODELLE_FRISCH_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = TeamLogik;
   if (typeof window !== 'undefined') window.TeamLogik = TeamLogik;
 })();

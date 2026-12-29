@@ -280,7 +280,15 @@ const DemoZentrale = (() => {
     do { n.setDate(n.getDate() + 1); } while (n.getDay() === 0 || n.getDay() === 6);
     return [{ id: 'r1', name: 'Morgen-Lagebericht', zeit: '08:00', tage: [1, 2, 3, 4, 5], tageText: 'Mo–Fr', aktiv: true, letzterLauf: '', naechster: n.toISOString() }];
   }
-  function zustand() { return { ...z, agenten: agenten.concat(sitzungAgenten()), letzteNr: nr, katalogVersion: KATALOG.version, routinen: demoRoutinen(), gedaechtnis: { erinnerungen: 12, tage: 3 } }; }
+  // Welches Modell „arbeitet“, ergibt sich in der Demo aus dem simulierten Ablauf; für Fotos und Tests fest einstellbar
+  let modelleFest = null;
+  function modelle() {
+    if (modelleFest) return modelleFest;
+    const claude = z.jarvis.status === 'denkt' || Object.values(z.aktiveAgenten).includes('arbeitet') || z.sitzungen.some((s) => s.status === 'laeuft');
+    return { claude: claude ? 'arbeitet' : 'ruht', codex: 'ruht' };
+  }
+  function modelleVorfuehren(m) { modelleFest = m || null; ereignis('modelle'); }
+  function zustand() { return { ...z, modelle: modelle(), agenten: agenten.concat(sitzungAgenten()), letzteNr: nr, katalogVersion: KATALOG.version, routinen: demoRoutinen(), gedaechtnis: { erinnerungen: 12, tage: 3 } }; }
   const kopie = (x) => JSON.parse(JSON.stringify(x));
 
   const vorTagen = (n) => new Date(Date.now() - n * 86400000).toISOString();
@@ -311,7 +319,7 @@ const DemoZentrale = (() => {
     if (pfad === '/api/einstellung') { z.ntfy.an = !!body.ntfy; return { ntfy: z.ntfy }; }
     if (pfad.startsWith('/api/ereignisse')) {
       const seit = Number(new URLSearchParams(pfad.split('?')[1]).get('seit') || 0);
-      return { ereignisse: kopie(ereignisse.filter((e) => e.nr > seit)), letzteNr: nr };
+      return { ereignisse: kopie(ereignisse.filter((e) => e.nr > seit)), letzteNr: nr, modelle: modelle() };
     }
     if (pfad === '/api/nachricht') { nachricht(body.text); return { ok: true }; }
     // Ideen-Wand (web/demo-ideen.js); „Team ansetzen“ und „Bauen“ gehen wie in der Zentrale als Nachricht an MO
@@ -369,7 +377,7 @@ const DemoZentrale = (() => {
 
   return {
     demoWeltlage, demoThema,
-    bild, teamVorfuehren, ruhe,
+    bild, teamVorfuehren, modelleVorfuehren, ruhe,
     aufruf(methode, pfad, body) {
       if (pfad.startsWith('/api/ereignisse')) {
         // Wie die echte Zentrale: sofort antworten, sobald es etwas Neues gibt (höchstens 2 s warten)
